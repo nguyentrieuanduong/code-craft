@@ -15,7 +15,7 @@ the maintainer confirms it.
 | Decision | Where | Why / evidence | Date | Guard |
 |---|---|---|---|---|
 | Agent scratch goes in a git-ignored project folder, `tmp/` by default — never `/tmp`, `$TMPDIR` or `~` | coding-standards "Working files"; bootstrap scratch line | Shared temp dirs collide and leak machine paths; scenario coding-standards/03 before 6/9, after 9/9 (README "Eval status (2026-11 local rules)"); commit 4e63beb | 2026-11-02 | `tests/test_local_rules.py` |
-| SEC-10: no machine-identifying data in version control; private IPs and MAC addresses are guidance, not a gate; not to be tightened | security-baseline | README "Eval status (2026-11 local rules)"; commit b479283; "not to be tightened": session memory | 2026-11-02 | `tests/test_local_rules.py` |
+| SEC-10: no machine-identifying data in version control; private IPs and MAC addresses are guidance, not a gate; not to be tightened | security-baseline | README "Eval status (2026-11 local rules)"; commit b479283; "not to be tightened": maintainer decision, confirmed 2026-11-26 | 2026-11-02 | `tests/test_local_rules.py` |
 | Subagents do one job and end; follow-ups and re-review rounds go to a new agent, except a small follow-up right after it reported | dispatching-parallel-agents "Dispatching"; code-review "Re-review" | Local transcripts: 56 subagent calls after >5 idle minutes rewrote 117k–846k tokens each; 291 after 1–5 minutes hit cache (README "Eval status (2026-11 subagent lifecycle)") | 2026-11-26 | `tests/test_local_rules.py` |
 | The maintainer's personal coding style is folded into coding-standards | coding-standards | README "Sources"; commit 4fbecf8 | 2026-07-08 | — |
 
@@ -23,7 +23,7 @@ the maintainer confirms it.
 
 | Decision | Where | Versus upstream | Why / evidence | Date |
 |---|---|---|---|---|
-| Fix rounds never resume the implementer | dispatching-parallel-agents | Superpowers subagent-driven-development resumes the implementer for fix rounds 1–3 | See the subagent row above | 2026-11-26 |
+| Fix rounds go to a new subagent; resuming only under the "Dispatching" exception (reported moments ago, small follow-up) | dispatching-parallel-agents | Superpowers subagent-driven-development resumes the implementer for fix rounds 1–3 | See the subagent row above | 2026-11-26 |
 | Design and plan approval gates apply at every task size | brainstorming, writing-plans | Superpowers v7 brainstorming routes quick tasks directly to action | The suite targets junior developers and lower-capability models; brainstorming and writing-plans HARD GATE; 2026-10-17 reference-refresh design (local `docs/specs/`, not committed) | 2026-10-17 |
 | No lifecycle or orchestration engine; approval and resume stay explicit in the skills | executing-plans, workflow order | AI-DLC's deterministic state engine | 2026-10-17 reference-refresh design (local `docs/specs/`, not committed) | 2026-10-17 |
 | Change impact is a short check in high-risk or cross-module review, not a stage | code-review "Impact check" | ECC change-impact skill | 2026-10-17 reference-refresh design (local `docs/specs/`, not committed) | 2026-10-17 |
@@ -35,8 +35,9 @@ the maintainer confirms it.
 
 | Decision | Where | Why / evidence | Date |
 |---|---|---|---|
-| The always-on bootstrap is frozen; one exception granted, for the scratch pointer | CONTRIBUTING "Automatic rejections"; using-code-craft | Its tokens load in every session; exception: the line landed in commit 03feff1 (reworded 0bd7f8e), released in c8e565f (0.6.1); the approval itself is session memory | 2026-11-02 |
+| The always-on bootstrap is frozen; one exception granted, for the scratch pointer | CONTRIBUTING "Automatic rejections"; using-code-craft | Its tokens load in every session; exception: the line landed in commit 03feff1 (reworded 0bd7f8e), released in c8e565f (0.6.1); approval confirmed by the maintainer 2026-11-26 | 2026-11-02 |
 | coding-standards principle 8 masks secrets in both configuration logs | coding-standards | Resolves its conflict with security-baseline SEC-03; README "Skill compaction (2026-10)"; commit dcde845 | 2026-10-18 |
+| The subagent lifecycle rule ships without a focused scenario — an exception to CONTRIBUTING rule 2 | dispatching-parallel-agents, code-review | The runner disables `Agent`/`Task`; a text-only scenario (what the orchestrator does with a 20-minute-old report) was possible but not run, by maintainer decision; `tests/test_local_rules.py` guards the wording | 2026-11-26 |
 | Original wording restored after compaction regressions: test-driven-development R9, R12 (user decision, no rerun); code-review R12, R31, R41, R45; writing-plans R10, R18; writing-skills R1, R3, R20, R300. Restored in the E22 review for clarity: test-driven-development R4, R5; coding-standards R10. Reword any of these only with a scenario rerun | those skills | `docs/compaction-inventory/` "Restored" notes; README "Skill compaction (2026-10)" | 2026-10-18 |
 
 ## Rejected upstream ideas

@@ -315,7 +315,9 @@ Cost evidence, from the maintainer's local subagent transcripts: 56
 calls after more than 5 idle minutes each rewrote nearly the whole
 context (117k–846k tokens written); 291 calls after 1–5 minutes were
 served from cache. How plan limits weigh cache writes was not
-measured. No scenario: the runner disables `Agent`/`Task`, so the
+measured. No scenario, by maintainer decision (a CONTRIBUTING rule 2
+exception, recorded in `docs/customizations.md`): the runner disables
+`Agent`/`Task`, and the possible text-only scenario was not run, so the
 rule is unverified by behavior; `tests/test_local_rules.py` guards its
 wording against a reference refresh.
 
