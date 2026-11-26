@@ -13,6 +13,8 @@ STANDARDS = ROOT / "skills" / "coding-standards" / "SKILL.md"
 BOOTSTRAP = ROOT / "skills" / "using-code-craft" / "SKILL.md"
 SECURITY = ROOT / "skills" / "security-baseline" / "SKILL.md"
 SKILLS_README = ROOT / "skills" / "README.md"
+DISPATCHING = ROOT / "skills" / "dispatching-parallel-agents" / "SKILL.md"
+REVIEW = ROOT / "skills" / "code-review" / "SKILL.md"
 NUMBER_WORDS = {9: "nine", 10: "ten", 11: "eleven", 12: "twelve"}
 REFRESH_HINT = "local code-craft rule; merge it back after a reference refresh"
 
@@ -76,6 +78,19 @@ class SecurityBaselineRulesTest(unittest.TestCase):
         word = NUMBER_WORDS[len(self.rules)]
         self.assertIn(f"## The {word} rules", self.text)
         self.assertIn(f"{word.capitalize()} blocking security rules", SKILLS_README.read_text())
+
+
+class SubagentLifecycleRuleTest(unittest.TestCase):
+    def test_dispatching_never_resumes_subagents(self):
+        text = " ".join(DISPATCHING.read_text().split())
+        for required in (
+            "**One job per subagent, then it ends.** Never reuse or resume one:",
+            "a resumed agent re-sends its whole transcript",
+            "unless it reported moments ago and the follow-up is small (a NEEDS_CONTEXT answer)",
+            "dispatch a new fix subagent",
+        ):
+            with self.subTest(required=required):
+                self.assertIn(required, text, REFRESH_HINT)
 
 
 if __name__ == "__main__":
