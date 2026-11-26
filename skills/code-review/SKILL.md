@@ -178,7 +178,8 @@ evidence.
 
 - Review the diff since the last reviewed commit
   (`git diff <last-reviewed>..HEAD`) plus the previously open findings —
-  not the whole branch again.
+  not the whole branch again. Send each round to a new reviewer with this
+  package; never resume the previous one.
 - Status each open finding by its ID: **addressed** (with the line that
   fixes it) or **still open**. Do not repost an unchanged finding as new,
   and do not reword or regrade a decided one.

@@ -92,6 +92,13 @@ class SubagentLifecycleRuleTest(unittest.TestCase):
             with self.subTest(required=required):
                 self.assertIn(required, text, REFRESH_HINT)
 
+    def test_rereview_goes_to_a_new_reviewer(self):
+        self.assertIn(
+            "Send each round to a new reviewer with this package; never resume the previous one.",
+            " ".join(REVIEW.read_text().split()),
+            REFRESH_HINT,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
