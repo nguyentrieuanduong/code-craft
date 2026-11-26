@@ -24,20 +24,20 @@ the maintainer confirms it.
 | Decision | Where | Versus upstream | Why / evidence | Date |
 |---|---|---|---|---|
 | Fix rounds never resume the implementer | dispatching-parallel-agents | Superpowers subagent-driven-development resumes the implementer for fix rounds 1–3 | See the subagent row above | 2026-11-26 |
-| Design and plan approval gates apply at every task size | brainstorming, writing-plans | Superpowers v7 brainstorming routes quick tasks directly to action | The suite targets junior developers and lower-capability models; 2026-10-17 reference-refresh design (local `docs/specs/`) | 2026-10-17 |
-| No lifecycle or orchestration engine; approval and resume stay explicit in the skills | executing-plans, workflow order | AI-DLC's deterministic state engine | 2026-10-17 reference-refresh design | 2026-10-17 |
-| Change impact is a short check in high-risk or cross-module review, not a stage | code-review | ECC change-impact skill | 2026-10-17 reference-refresh design | 2026-10-17 |
-| Mutation testing is an optional focused probe, never mandatory | code-review | Agent Skills code review probes test value by mutation | 2026-10-17 reference-refresh design | 2026-10-17 |
-| Human review is required by risk tier as an instruction in the verdict, not by auto-approval, branch protection or hosted services | code-review | Claude Code team review article (2026-10-15) | One high-volume team's process, not evidence it suits this project; 2026-10-17 reference-refresh design | 2026-10-17 |
-| No wholesale import of domain skills | — | google/skills | Updates are mostly product-specific; 2026-10-17 reference-refresh design | 2026-10-17 |
+| Design and plan approval gates apply at every task size | brainstorming, writing-plans | Superpowers v7 brainstorming routes quick tasks directly to action | The suite targets junior developers and lower-capability models; brainstorming and writing-plans HARD GATE; 2026-10-17 reference-refresh design (local `docs/specs/`, not committed) | 2026-10-17 |
+| No lifecycle or orchestration engine; approval and resume stay explicit in the skills | executing-plans, workflow order | AI-DLC's deterministic state engine | 2026-10-17 reference-refresh design (local `docs/specs/`, not committed) | 2026-10-17 |
+| Change impact is a short check in high-risk or cross-module review, not a stage | code-review "Impact check" | ECC change-impact skill | 2026-10-17 reference-refresh design (local `docs/specs/`, not committed) | 2026-10-17 |
+| Mutation testing is not mandatory, and code-review has no mutation probe (the optional probe the design planned never landed) | `skills/using-code-craft/references/anti-patterns.md` "Tests that cannot fail" | Agent Skills code review probes test value by mutation | 2026-10-17 reference-refresh design (local `docs/specs/`, not committed); `rg -i mutat skills/` finds only that anti-patterns row | 2026-10-17 |
+| Human review is required by risk tier as an instruction in the verdict, not by auto-approval, branch protection or hosted services | code-review "Risk tier" | Claude Code team review article (2026-10-15) | One high-volume team's process, not evidence it suits this project; 2026-10-17 reference-refresh design (local `docs/specs/`, not committed) | 2026-10-17 |
+| No wholesale import of domain skills | — | google/skills | Updates are mostly product-specific; 2026-10-17 reference-refresh design (local `docs/specs/`, not committed) | 2026-10-17 |
 
 ## Exceptions and wording locks
 
 | Decision | Where | Why / evidence | Date |
 |---|---|---|---|
-| The always-on bootstrap is frozen; one exception granted, for the scratch pointer | CONTRIBUTING "Automatic rejections"; using-code-craft | Its tokens load in every session; exception: commit c8e565f (0.6.1) and session memory | 2026-11-02 |
+| The always-on bootstrap is frozen; one exception granted, for the scratch pointer | CONTRIBUTING "Automatic rejections"; using-code-craft | Its tokens load in every session; exception: the line landed in commit 03feff1 (reworded 0bd7f8e), released in c8e565f (0.6.1); the approval itself is session memory | 2026-11-02 |
 | coding-standards principle 8 masks secrets in both configuration logs | coding-standards | Resolves its conflict with security-baseline SEC-03; README "Skill compaction (2026-10)"; commit dcde845 | 2026-10-18 |
-| Original wording restored after compaction regressions: test-driven-development R4, R5, R9, R12; code-review R12, R31, R41, R45; writing-plans R10, R18; writing-skills R1, R3, R20, R300 — reword only with a scenario rerun | those skills | `docs/compaction-inventory/` "Restored" notes; README "Skill compaction (2026-10)" | 2026-10-18 |
+| Original wording restored after compaction regressions: test-driven-development R9, R12 (user decision, no rerun); code-review R12, R31, R41, R45; writing-plans R10, R18; writing-skills R1, R3, R20, R300. Restored in the E22 review for clarity: test-driven-development R4, R5; coding-standards R10. Reword any of these only with a scenario rerun | those skills | `docs/compaction-inventory/` "Restored" notes; README "Skill compaction (2026-10)" | 2026-10-18 |
 
 ## Rejected upstream ideas
 

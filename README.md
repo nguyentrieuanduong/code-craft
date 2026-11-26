@@ -156,11 +156,13 @@ directories with fresh copies from the checkout; to uninstall, delete them
 
 ## Resuming interrupted work
 
-After a usage or context limit, don't type "continue" in the old
-session: once it has sat idle a few minutes its prompt cache is gone,
-so the whole transcript is sent again. Run `/clear` (or open a new
-session) and say "continue the plan" — executing-plans resumes from
-the plan's checkboxes and `git log`.
+After a usage limit, don't type "continue" in the old session: by the
+time the limit resets, its prompt cache has expired (in the
+maintainer's transcripts, main sessions cache for an hour and subagents
+for five minutes), so the whole transcript is sent again. After a
+context limit, the old context is mostly stale. Either way, run
+`/clear` (or open a new session) and say "continue the plan" —
+executing-plans resumes from the plan's checkboxes and `git log`.
 
 ## Sources
 
