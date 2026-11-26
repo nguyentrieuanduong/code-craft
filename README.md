@@ -154,6 +154,16 @@ directories with fresh copies from the checkout; to uninstall, delete them
 | Codex IDE extension | `$HOME/.agents/skills` fallback | Full | Advisory/global `AGENTS.md` | No plugin-hook parity |
 | Claude Code | Existing Claude plugin | Full | SessionStart hook | 4 hard PreToolUse policies + advisory PostToolUse audit |
 
+## Resuming interrupted work
+
+After a usage limit, don't type "continue" in the old session: by the
+time the limit resets, its prompt cache has expired (in the
+maintainer's transcripts, main sessions cache for an hour and subagents
+for five minutes), so the whole transcript is sent again. After a
+context limit, the old context is mostly stale. Either way, run
+`/clear` (or open a new session) and say "continue the plan" —
+executing-plans resumes from the plan's checkboxes and `git log`.
+
 ## Sources
 
 code-craft ships as a self-contained suite — no local clone of upstream
@@ -172,6 +182,11 @@ Plus the maintainer's personal coding style, folded into
 `skills/coding-standards`, and two rules that originate in code-craft:
 the coding-standards "Working files" section and security-baseline SEC-10
 (no machine-identifying data in version control).
+
+Every deliberate difference from these sources — rules that originate
+here, exceptions, and upstream ideas rejected — is recorded in
+[docs/customizations.md](docs/customizations.md). Read it before a
+reference refresh.
 
 ## Contributing workflow
 
@@ -291,6 +306,20 @@ sample per side, and the installed plugin also injected the old bootstrap.
 Both rules were then reworded to allow any git-ignored scratch folder,
 `tmp/` by default, and the bootstrap now also names `$TMPDIR` and `~`. Rerun
 of both after-scenarios (`-wording-v2`): 9/9 each.
+
+## Eval status (2026-11 subagent lifecycle)
+
+dispatching-parallel-agents and code-review now say a subagent does
+one job and ends; follow-ups and re-review rounds go to a new agent.
+Cost evidence, from the maintainer's local subagent transcripts: 56
+calls after more than 5 idle minutes each rewrote nearly the whole
+context (117k–846k tokens written); 291 calls after 1–5 minutes were
+served from cache. How plan limits weigh cache writes was not
+measured. No scenario, by maintainer decision (a CONTRIBUTING rule 2
+exception, recorded in `docs/customizations.md`): the runner disables
+`Agent`/`Task`, and the possible text-only scenario was not run, so the
+rule is unverified by behavior; `tests/test_local_rules.py` guards its
+wording against a reference refresh.
 
 ## Validation
 

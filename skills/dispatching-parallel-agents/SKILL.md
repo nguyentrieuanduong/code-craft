@@ -24,8 +24,11 @@ than the time saved.
 
 ## Dispatching
 
-- **One task per subagent, fresh context.** Never reuse an agent across tasks;
-  leftover context from task 1 pollutes task 2.
+- **One job per subagent, then it ends.** Never reuse or resume one:
+  leftover context pollutes the next job, and a resumed agent re-sends its
+  whole transcript. Follow-up goes to a new subagent with a full brief,
+  unless it reported moments ago and the follow-up is small (a NEEDS_CONTEXT
+  answer).
 - **The brief is self-contained.** The subagent has read nothing: include the
   goal, exact file paths, the plan step's code blocks, the test command, the
   constraints (TDD, coding-standards, security-baseline apply), and the report
@@ -57,7 +60,7 @@ wave:
    (coding-standards, security-baseline).
 3. Run the full suite — parallel work merges can break what each task
    passed alone.
-4. Failures → dispatch a fix subagent with the review findings; re-review.
+4. Failures → dispatch a new fix subagent with the review findings; re-review.
    Mark the plan checkbox only after review passes.
 
 ## Forbidden rationalizations
