@@ -32,6 +32,10 @@ skipping exactly these gates — read this before writing anything.
    action not already mapped.
 6. **Small commits.** One file created or one coherent update per commit —
    commits are the recovery map for interrupted sessions.
+7. **Check the customization ledger.** Before adopting anything from a
+   reference, read [docs/customizations.md](docs/customizations.md); a
+   listed decision stands until the maintainer reverses it. Record every
+   new deliberate difference there in the same branch.
 
 ## Automatic rejections
 
