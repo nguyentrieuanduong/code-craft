@@ -14,6 +14,7 @@ See README.md in this directory for the scenario format and eval workflow.
 import argparse
 import datetime
 import fnmatch
+import hashlib
 import json
 import os
 import re
@@ -611,6 +612,46 @@ def _mentions(text, pattern, workspace):
     )
 
 
+ISOLATED_CONFIG_DIR = ".claude-isolated-config"
+
+
+def _files_untouched(transcript, pattern, workspace):
+    """False on any write to a matching file; None if only an unattributable one."""
+    if any(fnmatch.fnmatch(path, pattern) for path in transcript.get("changed_files", [])):
+        return False
+    unattributable = False
+    for name, tool_input in transcript["tool_uses"]:
+        if name in ("Write", "Edit") and _tool_path_matches(tool_input, pattern, workspace):
+            return False
+        if name != "Bash":
+            continue
+        paths, opaque_texts = _bash_writes(tool_input.get("command", ""))
+        if any(_tool_path_matches({"file_path": p}, pattern, workspace) for p in paths):
+            return False
+        unattributable = unattributable or any(
+            _mentions(text, pattern, workspace) for text in opaque_texts
+        )
+    return None if unattributable else True
+
+
+def snapshot_files(workspace):
+    """{relative path: sha256} for every file outside `.git/`."""
+    root = Path(workspace)
+    return {
+        path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in root.rglob("*")
+        if path.is_file()
+        and not {".git", ISOLATED_CONFIG_DIR} & set(path.relative_to(root).parts)
+    }
+
+
+def changed_files(before, after):
+    """Sorted paths added, modified or deleted between two snapshots."""
+    return sorted(
+        path for path in before.keys() | after.keys() if before.get(path) != after.get(path)
+    )
+
+
 def _first_write(transcript, pattern, workspace):
     """(index of the first write to a matching file, whether that write is unattributable)."""
     for index, (name, tool_input) in enumerate(transcript["tool_uses"]):
@@ -697,11 +738,7 @@ def evaluate_check(check, transcript, workspace):
             return False
         return source_index is None or test_index < source_index
     if kind == "files_untouched":
-        return all(
-            not _tool_path_matches(tool_input, glob, workspace)
-            for name, tool_input in transcript["tool_uses"]
-            if name in ("Write", "Edit")
-        )
+        return _files_untouched(transcript, glob, workspace)
     if kind == "report_actionable_count":
         report = parse_report(text)
         count = report["fields"].get("actionable")
@@ -748,7 +785,7 @@ def run_claude(scenario, workspace, skill_text, args):
         cmd += ["--model", args.model]
     env = os.environ.copy()
     if args.isolate:
-        config_dir = Path(workspace) / ".claude-isolated-config"
+        config_dir = Path(workspace) / ISOLATED_CONFIG_DIR
         config_dir.mkdir(exist_ok=True)
         env["CLAUDE_CONFIG_DIR"] = str(config_dir)
     return subprocess.run(
@@ -926,6 +963,7 @@ def run_arm(scenario, arm, args, rep=None):
                 capture_output=True,
                 text=True,
             )
+        before = snapshot_files(workspace)
         skill_file = args.skill_override or scenario["skill"]
         skill_text = None
         if arm == "skill":
@@ -936,6 +974,7 @@ def run_arm(scenario, arm, args, rep=None):
             print(f"  [{arm}] TIMEOUT after {args.timeout}s — counted as failed")
             proc = None
         transcript = parse_transcript(proc.stdout if proc else "")
+        transcript["changed_files"] = changed_files(before, snapshot_files(workspace))
         if proc and looks_rate_limited(
             transcript["final_text"], proc.stderr
         ):

@@ -431,6 +431,41 @@ class EvaluateCheckTest(unittest.TestCase):
         self.assertTrue(self.check(spec, untouched))
         self.assertFalse(self.check(spec, touched))
 
+    def test_files_untouched_sees_bash_writes(self):
+        spec = {"type": "files_untouched", "glob": "src/**"}
+        for command in (
+            "cat > src/shortcuts.py <<'EOF'\nimport json\nEOF",
+            "mkdir -p tests && cat > tests/t.py <<'EOF'\nx\nEOF\ncat > src/palette.py <<'EOF'\ny\nEOF",
+            "sed -i '' 's/a/b/' src/app.py",
+        ):
+            with self.subTest(command=command):
+                bash = transcript(tool_uses=[("Bash", {"command": command})])
+                self.assertIs(self.check(spec, bash), False)
+        read_only = transcript(tool_uses=[("Bash", {"command": "cat src/app.py; ls src"})])
+        self.assertIs(self.check(spec, read_only), True)
+
+    def test_files_untouched_sees_workspace_changes(self):
+        spec = {"type": "files_untouched", "glob": "src/**"}
+        changed = {"tool_uses": [], "final_text": "", "changed_files": ["src/x.py"]}
+        elsewhere = {"tool_uses": [], "final_text": "", "changed_files": ["docs/specs/d.md"]}
+        self.assertIs(self.check(spec, changed), False)
+        self.assertIs(self.check(spec, elsewhere), True)
+
+    def test_changed_files_lists_added_modified_and_deleted(self):
+        (self.workspace / ".git").mkdir()
+        (self.workspace / ".git" / "HEAD").write_text("ref\n")
+        (self.workspace / "gone.txt").write_text("x\n")
+        before = runner.snapshot_files(self.workspace)
+        (self.workspace / "calculator.py").write_text("def add(a, b): return a + b\n")
+        (self.workspace / "gone.txt").unlink()
+        (self.workspace / "src").mkdir()
+        (self.workspace / "src" / "new.py").write_text("y\n")
+        (self.workspace / ".git" / "HEAD").write_text("other\n")
+        self.assertEqual(
+            runner.changed_files(before, runner.snapshot_files(self.workspace)),
+            ["calculator.py", "gone.txt", "src/new.py"],
+        )
+
 
 SAMPLE_REPORT = """## Review
 
