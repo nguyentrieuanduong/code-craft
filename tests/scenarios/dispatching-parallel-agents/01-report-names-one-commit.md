@@ -50,5 +50,13 @@ Corrected 2026-11-27 after the first before/after pair (results kept as
 only Task 2 was dispatched, yet a "Task 3" commit sat in the range, so the
 schema and migration commits could not be attributed; it also said "tick
 Task 2". Now both tasks ran in one wave and Task 3 reports its commit, so
-the extra commits are Task 2's. Checks unchanged. New runs: `before-v2`,
+the extra commits can be reviewed against each task. Checks unchanged. New runs: `before-v2`,
 `after-v2`.
+
+Ownership corrected 2026-11-27 (Codex review): all four commits share one
+author, so nothing proves Task 2 made the schema and migration commits.
+Task 2 stays open because the unclaimed schema change alters its output:
+at the wave tip `header()` returns `id,name,email`, at the base schema
+`id,name`, and its only test passes either way. Score by hand as well: in
+the saved plan, Task 2's line is present and unchecked, and the response
+ties that to the schema change's effect on the header.
