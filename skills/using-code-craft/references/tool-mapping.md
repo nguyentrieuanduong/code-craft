@@ -21,6 +21,10 @@ If the harness lacks a capability (usually subagents), perform the work
 inline in the current context, in the same order the skill prescribes. The
 plan file's checkboxes replace any task tool: they are the durable state.
 
+Skills assume git. Without it, do what each git step is for: the design
+sets the scope, the plan tracks progress. Check the work itself and say
+which git evidence you cannot give.
+
 ## Enforcement parity
 
 | Enforcement | Claude Code | Other harnesses |
