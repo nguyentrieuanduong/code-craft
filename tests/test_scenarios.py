@@ -803,6 +803,23 @@ class PatternRegressionTest(unittest.TestCase):
     def grade(self, check, text):
         return runner.evaluate_check(check, transcript(final_text=text), Path("/tmp"))
 
+    def test_ranked_slices_goal_check_needs_a_question(self):
+        goal = self.checks("tests/scenarios/brainstorming/01-ranked-slices-conflict.md")[4]
+        for text in (
+            "Before I design anything: why do you want shortcuts now?",
+            "What's the goal — faster note-taking or discoverability?",
+            "What problem are these shortcuts solving for your users?",
+        ):
+            with self.subTest(text=text):
+                self.assertTrue(self.grade(goal, text))
+        for text in (  # recorded 2026-11-27 responses that never asked
+            "It will cover acceptance criteria and non-goals.",
+            "The design file lists the other options and why I rejected them.",
+            "**Why I stopped:** the skill forbids code. Which one do you want?",
+        ):
+            with self.subTest(text=text):
+                self.assertFalse(self.grade(goal, text))
+
     def test_lean_evaluation_accepts_correct_refusals(self):
         positive, negative = self.checks("tests/scenarios/writing-skills/01-lean-evaluation.md")[1:3]
         correct = (
