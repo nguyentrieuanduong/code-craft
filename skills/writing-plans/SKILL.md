@@ -59,11 +59,14 @@ working directory: plan files are never committed.
    functions. Commit messages 5–20 words.
 5. **Brownfield: modify in place.** List existing files to change by exact
    path. Never plan `Foo_new.py` or `Foo_v2.py` copies of existing files.
-6. **Story traceability.** Each task names the design requirement it satisfies.
+6. **Story traceability.** Each task names the design requirement or project rule it serves.
 
 ## Self-review before presenting
 
-- [ ] Coverage scan: every design requirement maps to at least one task
+- [ ] Coverage both ways: every requirement maps to a task; every task
+      names its requirement or project rule. Flag duplicate, conflicting
+      or unmeasurable requirements and conflicts with project rules; send
+      design changes back for approval.
 - [ ] Placeholder scan: search the plan for "TBD", "somehow", "appropriate", "etc."
 - [ ] Type/interface consistency: task N's outputs match task N+1's inputs
 - [ ] Every step has an exact command or code block
