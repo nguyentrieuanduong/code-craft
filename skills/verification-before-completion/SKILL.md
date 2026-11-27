@@ -49,6 +49,10 @@ Run every phase. Any failure = NOT READY; fix and rerun from the failed phase.
 - [ ] **Types** — type-checker (`tsc --noEmit`, `mypy`, ...) clean
 - [ ] **Lint** — zero errors; report remaining warnings honestly
 - [ ] **Tests** — full suite with coverage; happy path AND worst cases present
+- [ ] **Acceptance criteria** — per criterion: the user's entry point, the
+      test or observation, and the result: passed, failed (contradicted)
+      or unverified (no evidence). Ticked boxes are not evidence. For each
+      gap, propose a plan amendment and wait for approval.
 - [ ] **Security scan** — no hardcoded secrets/keys, no debug prints/console.log,
       security-baseline rules hold
 - [ ] **Diff review** — read `git diff` in full: leftover debug code? missing
