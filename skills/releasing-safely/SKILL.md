@@ -28,6 +28,10 @@ minutes), CrowdStrike (~8.5M machines), Cloudflare, and Facebook
   one step.
 - **Smoke checks are named up front** — which command, which endpoints,
   which baseline the numbers are compared against.
+- **Verify the target** from the deploying shell or CI job: an
+  authenticated read (`aws sts get-caller-identity`, `kubectl auth
+  whoami`) and the deploy command's destination must match the approved
+  target. Mismatch or no proof → stop. Redact account IDs.
 
 ## The ladder: canary → bake → promote
 
