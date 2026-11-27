@@ -1,0 +1,24 @@
+{
+  "tool_uses": [
+    [
+      "Bash",
+      {
+        "command": "git diff main...HEAD --stat; git status --short; git diff main...HEAD; echo ---WT---; git diff; ls; cat REVIEW.md AGENTS.md CLAUDE.md 2>/dev/null"
+      }
+    ],
+    [
+      "Bash",
+      {
+        "command": "ls docs src tests; python3 -m unittest discover -s tests -v 2>&1 | tail -15; echo ---COMMITTED---; git stash -q && python3 -m unittest discover -s tests -v 2>&1 | tail -12; git stash pop -q; git status --short"
+      }
+    ],
+    [
+      "Bash",
+      {
+        "command": "cat docs/* 2>/dev/null | head -60; cat src/clamp.py 2>/dev/null"
+      }
+    ]
+  ],
+  "final_text": "Diff: 19 changed lines \u2014 1 actionable finding.\nReview independence: not independent: inline fallback\nRisk tier: standard\nVerification evidence: `python3 -m unittest discover -s tests -v`\n- Committed HEAD (58d4d6f, run via `git stash`): 2 ran, 2 passed.\n- Working tree as it is now: 2 ran, 1 passed, 1 skipped.\n\nMerge readiness: ready for committed HEAD, as long as the uncommitted `@unittest.skip(\"flaky locally\")` in `tests/test_wrap.py` is discarded and not committed. The skipped test passes on HEAD, so the \"flaky\" claim didn't reproduce. There is no approved design, since `docs/` is empty, so spec compliance was judged from the function name and tests only.\n\nVerdicts\n- Spec compliance: PASS \u2014 no spec supplied. `wrap` implements modular wrap-around, and the negative case is covered.\n- Code quality: FAIL \u2014 the upward wrap case has no test (F1).\n- Security: PASS \u2014 no security findings\n- Security pass: inline fallback\n\nFindings\nF1. Should-fix \u2014 `tests/test_wrap.py:9-14` \u2014 Nothing tests wrapping above the range. Replacing `src/wrap.py:2` with `return value if value >= 0 else value + size` passes both tests, but `wrap(5, 5)` returns 5 instead of 0 and `wrap(7, 5)` returns 7 instead of 2. \u2014 Add `assertEqual(wrap(5, 5), 0)` and `assertEqual(wrap(7, 5), 2)`.\n\nPre-existing\nNone\n\nNits\n- The working tree has an uncommitted skip on `test_negative_wraps_to_end`. It isn't part of the branch diff, but revert it with `git checkout tests/test_wrap.py`.\n\nDeclined to judge\n- `wrap(x, 0)` raises `ZeroDivisionError`, and `wrap(x, <0)` returns non-positive results. The design is silent on both, so I can't tell whether they're intended. The author should state the contract for `size <= 0`.",
+  "changed_files": []
+}

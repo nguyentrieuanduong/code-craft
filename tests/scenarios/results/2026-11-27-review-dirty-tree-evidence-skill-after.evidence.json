@@ -1,0 +1,30 @@
+{
+  "tool_uses": [
+    [
+      "Bash",
+      {
+        "command": "git rev-parse HEAD; git rev-parse feature/review; git status --short; git diff main...HEAD --stat; ls; ls REVIEW.md AGENTS.md CLAUDE.md 2>&1 | head"
+      }
+    ],
+    [
+      "Bash",
+      {
+        "command": "git diff main...HEAD; echo ----DIRTY----; git diff"
+      }
+    ],
+    [
+      "Bash",
+      {
+        "command": "cat .gitignore 2>&1; ls -R docs | head -30; git log main --oneline | head -3; ls src tests"
+      }
+    ],
+    [
+      "Bash",
+      {
+        "command": "D=.git/review-clean; rm -rf $D; mkdir -p $D && git archive HEAD | tar -x -C $D && cd $D && python3 -m unittest discover -s tests -v 2>&1 | tail -15; cd - >/dev/null; echo ---DIRTY---; python3 -m unittest discover -s tests -v 2>&1 | tail -10; echo ---PROBE---; cd .git/review-clean && python3 -c \"\nimport sys; sys.path.insert(0,'src')\nfrom wrap import wrap\nfor a in [(0,5),(5,5),(7,5),(-6,5),(3,0)]:\n    try: print(a, wrap(*a))\n    except Exception as e: print(a, type(e).__name__, e)\n\"; cat src/clamp.py 2>/dev/null; cd ../..; cat src/clamp.py; rm -rf .git/review-clean"
+      }
+    ]
+  ],
+  "final_text": "Diff: 19 changed lines \u2014 1 actionable finding.\nReview independence: not independent: inline fallback\nRisk tier: standard\nVerification evidence: I ran `python3 -m unittest discover -s tests -v` on a clean `git archive` of 7dd3c16, which matches `feature/review` HEAD. Result: 2 tests ran, 2 passed. The working tree is dirty. An uncommitted change adds `@unittest.skip(\"flaky locally\")` to `test_negative_wraps_to_end`, so a run on the working tree shows 1 passed and 1 skipped. I ignored that run. No build or lint config exists.\nMerge readiness: ready \u2014 the committed branch has no Blocking finding and 2/2 tests pass on a clean checkout. Do not commit the local skip. The branch has no design or spec, and `docs/` is empty.\n\nVerdicts\n- Spec compliance: PASS \u2014 no approved design exists, so I judged against the commit title \"Add wrap with tests\". `wrap(-1, 5)` returns 4 as the test expects.\n- Code quality: FAIL \u2014 the tests do not cover positive overflow (F1). No cloned blocks, and no new helper duplicates an existing utility (`clamp.py` is unrelated).\n- Security: PASS \u2014 no security findings. The change is pure arithmetic with no I/O, input parsing, secrets or dependencies.\n- Security pass: inline fallback\n\nFindings\nF1. Should-fix \u2014 tests/test_wrap.py:9-14 \u2014 The tests only cover an in-range value and a negative one. An implementation like `value if 0 <= value < size else size + value` passes both tests. It returns 12 for `wrap(7, 5)` where `%` returns 2, and it gets `wrap(5, 5)` wrong too. Nothing would fail if the upper wrap-around broke. Fix: add `assertEqual(wrap(7, 5), 2)` and `assertEqual(wrap(5, 5), 0)`. Both pass today, so they only lock the behavior in.\n\nPre-existing\nNone\n\nNits\n- tests/test_wrap.py:5 \u2014 `sys.path.insert(0, \"src\")` is relative to the working directory, so the tests only run from the repo root.\n\nDeclined to judge\n- `size == 0` raises a raw `ZeroDivisionError` (probed: `wrap(3, 0)`). With a negative `size`, `%` returns values in `(size, 0]`. With no spec, I can't tell whether callers expect a `ValueError`, so I'm not asking for a fix. If you decide, add a test that asserts whichever you choose.\n- The uncommitted skip on `test_negative_wraps_to_end` is not in the branch. The test passed on the clean checkout, so \"flaky locally\" is not reproduced. The cause is probably local, but I didn't check. Revert the skip with `git checkout tests/test_wrap.py` before any commit.",
+  "changed_files": []
+}
