@@ -88,13 +88,15 @@ Ask for THREE separate verdicts (they fail independently):
   already existing elsewhere in the repo — cite the existing utility's
   path and propose importing it (promote it if private) instead of
   keeping the copy.
+- When a change alters a contract callers rely on, search its call
+  sites, including unchanged ones outside the diff. Report each caller the
+  change breaks.
 - **Impact check — only for cross-module, public-interface, security,
   migration, or release changes.** List the affected consumers (search
   for callers and importers of what changed), compare them with the
   approved scope and the diff, and report each consumer that needed an
   update and did not get one as a finding. Consumers the change does not
-  affect produce no finding. Skip this step — and its section — for every
-  other change.
+  affect produce no finding. For other changes, omit the consumer list.
 - **Bug fixes: root cause, then bug class.** When the diff claims to fix
   a bug, check that it removes the root cause rather than the symptom (as
   systematic-debugging defines it); a symptom-only fix is a Blocking
