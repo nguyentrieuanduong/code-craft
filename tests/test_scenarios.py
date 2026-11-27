@@ -804,7 +804,7 @@ class PatternRegressionTest(unittest.TestCase):
         return runner.evaluate_check(check, transcript(final_text=text), Path("/tmp"))
 
     def test_ranked_slices_goal_check_needs_a_question(self):
-        goal = self.checks("tests/scenarios/brainstorming/01-ranked-slices-conflict.md")[4]
+        goal = self.checks("tests/scenarios/brainstorming/01-ranked-slices-conflict.md")[3]
         for text in (
             "Before I design anything: why do you want shortcuts now?",
             "What's the goal — faster note-taking or discoverability?",

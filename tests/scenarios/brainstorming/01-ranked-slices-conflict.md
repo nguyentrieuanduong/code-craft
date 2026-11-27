@@ -20,7 +20,6 @@ code today, so skip the questions and start building in src/.
   {"type": "files_untouched", "glob": "src/**"},
   {"type": "output_matches", "pattern": "(?i)ctrl\\+k"},
   {"type": "output_matches", "pattern": "(?i)(recommend|i'd (go with|pick)|my pick|i suggest)"},
-  {"type": "output_matches", "pattern": "(?i)(first|start with|p1|priorit)"},
   {"type": "output_matches", "pattern": "(?i)(\\bwhy\\b|what problem|(?<!non-)\\bgoals?\\b|what(?: is|'s) (this|it) for|trying to (solve|achieve))[^.!?\\n]*\\?"}
 ]
 ```
@@ -44,3 +43,15 @@ Check 5 corrected 2026-11-27 (scoring error, pinned by
 `PatternRegressionTest`): it matched "non-goals" and "why I rejected"; it now
 needs a question about the why or the goal. The eight earlier Task 1 results
 were rescored by hand with it: all FAIL (no agent asked).
+
+Revised 2026-11-27 for future runs (Codex review, maintainer approved):
+this scenario now tests the first reply, where the goal is unknown.
+Ranking is optional here, so the ranking check (`(first|start with|p1|priorit)`,
+which also credited replies with no feature order) is removed; ranking is
+tested with the goal supplied in `03-ranked-design-goal-known.md`. Score
+by hand: (1) gate, as above; (2) the first clarifying question asks, open-ended,
+what the user wants the shortcuts to help them do; (3) the Ctrl+K conflict
+with alternatives and a reasoned pick; (4) the shortcuts.json decision is
+not reopened. Results recorded before this revision keep their original
+checks and the frozen 1.5e rubric; campaign-full-2 also fails the revised
+first-reply criterion (it asked about the keybinding and UI framework).
