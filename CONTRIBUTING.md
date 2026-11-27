@@ -36,6 +36,19 @@ skipping exactly these gates — read this before writing anything.
    reference, read [docs/customizations.md](docs/customizations.md); a
    listed decision stands until the maintainer reverses it. Record every
    new deliberate difference there in the same branch.
+8. **Keep skills concise.** Adopt an idea as the fewest short sentences
+   that change behavior; no rule catalogs, no sentences that need
+   rereading. Keep the examples and contrasts that set a rule's limits.
+   Detail goes in `references/`. Each `SKILL.md` stays under 18,000 bytes
+   (`tools.check` enforces it).
+9. **Compaction campaigns need evidence.** Change skills only when the
+   maintainer asks. To ship compacted wording, run a maintainer-budgeted
+   campaign (`tests/scenarios/README.md`, "Compaction campaigns"): the
+   wording must pass every scored behavior in 5 of 5 trials, and its first
+   failure stops it. Test compact first; if it fails, full ships only on
+   its own 5 of 5, else keep the last approved wording. If the maintainer
+   ships wording that failed, record it in `docs/customizations.md` with
+   the trial results and the reason.
 
 ## Automatic rejections
 

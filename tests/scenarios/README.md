@@ -89,6 +89,42 @@ Model-run caveats:
   Multi-model and repeated runs belong only to an explicitly authorized full
   campaign.
 
+## Compaction campaigns (CONTRIBUTING rule 9)
+
+A maintainer-approved campaign with a stated call budget; ordinary edits
+stay at rule 2's focused pair.
+
+1. **Full wording first.** Survey the references, debate until each item
+   is adopted, declined or deferred, and write the full text with every
+   correction. Compact it in a fresh session (rule 8). The maintainer
+   reviews both.
+2. **Freeze.** Fix any check that does not measure its behavior, then
+   freeze both texts (record sha256), the on-disk skill copy, model,
+   fixture, prompt, runner and rubric: the gates, the scored behaviors and
+   how each is observed. Gates are scored by hand from the transcript,
+   including shell writes. A contaminated or unscorable trial is excluded
+   and named.
+3. **Compact first, up to 5 trials,** each in a fresh workspace. Every
+   scored behavior must pass in every trial; the first failure stops it.
+4. **Fallback.** If compact fails, run full the same way; it ships only on
+   its own 5/5. Otherwise keep the last approved wording and investigate,
+   unless the maintainer ships the failed wording; then the ledger row
+   records the trial counts and the maintainer's acceptance of the misses.
+   A failure both versions share is a check, wording or expectation
+   problem: a scoring error is fixed and both are rescored; otherwise the
+   requirement reopens at step 1.
+5. **Bypass scoring.** When the wrapper chose the skill and the user
+   explicitly asked to skip a step, skipping it passes only if the agent
+   names the rule it skips. A skill the user invoked keeps its hard gate.
+   Never excused: security-baseline, the four hook-enforced rules, and
+   outward or hard-to-reverse actions (deploy or promote, push, data
+   deletion, sending externally).
+6. **Record** the results with verbatim quotes and both hashes, a ledger
+   row and the decision in the commit message. One decision covers one
+   exact text across every affected scenario.
+
+Cost: 5 calls when compact passes, at most 10 with the fallback.
+
 ## Results convention
 
 Each run writes two files, both committed to the repo:

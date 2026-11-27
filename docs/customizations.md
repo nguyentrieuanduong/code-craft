@@ -18,6 +18,8 @@ the maintainer confirms it.
 | SEC-10: no machine-identifying data in version control; private IPs and MAC addresses are guidance, not a gate; not to be tightened | security-baseline | README "Eval status (2026-11 local rules)"; commit b479283; "not to be tightened": maintainer decision, confirmed 2026-11-26 | 2026-11-02 | `tests/test_local_rules.py` |
 | Subagents do one job and end; follow-ups and re-review rounds go to a new agent, except a small follow-up right after it reported | dispatching-parallel-agents "Dispatching"; code-review "Re-review" | Local transcripts: 56 subagent calls after >5 idle minutes rewrote 117k–846k tokens each; 291 after 1–5 minutes hit cache (README "Eval status (2026-11 subagent lifecycle)") | 2026-11-26 | `tests/test_local_rules.py` |
 | The maintainer's personal coding style is folded into coding-standards | coding-standards | README "Sources"; commit 4fbecf8 | 2026-07-08 | — |
+| Skills stay concise: fewest short sentences per rule; `SKILL.md` ≤ 18,000 bytes | CONTRIBUTING rule 8; `tools/catalog.py` | Maintainer decision; Claude Code re-attaches only the first 5,000 tokens of a skill after compaction (code.claude.com/docs/en/skills) | 2026-11-26 | `tests/test_catalog.py` |
+| Compacted wording ships only after a 5/5 campaign; compact first, full as fallback, else the last approved wording, unless the maintainer ships failed wording and this table records the trial counts and the reason; explicit-bypass scoring limited to wrapper-chosen skills, never for security, hook rules or outward actions | CONTRIBUTING rule 9; `tests/scenarios/README.md` "Compaction campaigns" | Maintainer decision after the 2026-11 Task 1 comparison: compact brainstorming wrote code before approval in 2 of 3 runs, original 0 of 2 clean runs (`tests/scenarios/results/2026-11-27-brainstorm-ranked-slices-conflict-skill-ab-*`); earlier compaction regressions in this table's 2026-10-18 row | 2026-11-27 | campaign result files |
 
 ## Differences from a reference
 
@@ -26,10 +28,13 @@ the maintainer confirms it.
 | Fix rounds go to a new subagent; resuming only under the "Dispatching" exception (reported moments ago, small follow-up) | dispatching-parallel-agents | Superpowers subagent-driven-development resumes the implementer for fix rounds 1–3 | See the subagent row above | 2026-11-26 |
 | Design and plan approval gates apply at every task size | brainstorming, writing-plans | Superpowers v7 brainstorming routes quick tasks directly to action | The suite targets junior developers and lower-capability models; brainstorming and writing-plans HARD GATE; 2026-10-17 reference-refresh design (local `docs/specs/`, not committed) | 2026-10-17 |
 | No lifecycle or orchestration engine; approval and resume stay explicit in the skills | executing-plans, workflow order | AI-DLC's deterministic state engine | 2026-10-17 reference-refresh design (local `docs/specs/`, not committed) | 2026-10-17 |
-| Change impact is a short check in high-risk or cross-module review, not a stage | code-review "Impact check" | ECC change-impact skill | 2026-10-17 reference-refresh design (local `docs/specs/`, not committed) | 2026-10-17 |
+| Change impact is a short review check, not a stage: callers whenever a contract changes; every consumer against scope only for cross-module, public-interface, security, migration or release changes | code-review "Impact check" | ECC change-impact skill; superpowers task-reviewer call-site check; agent-skills caller validation | 2026-10-17 reference-refresh design; widened 2026-11-27 (Task 5b scenario results) | 2026-10-17 |
 | Mutation testing is not mandatory, and code-review has no mutation probe (the optional probe the design planned never landed) | `skills/using-code-craft/references/anti-patterns.md` "Tests that cannot fail" | Agent Skills code review probes test value by mutation | 2026-10-17 reference-refresh design (local `docs/specs/`, not committed); `rg -i mutat skills/` finds only that anti-patterns row | 2026-10-17 |
 | Human review is required by risk tier as an instruction in the verdict, not by auto-approval, branch protection or hosted services | code-review "Risk tier" | Claude Code team review article (2026-10-15) | One high-volume team's process, not evidence it suits this project; 2026-10-17 reference-refresh design (local `docs/specs/`, not committed) | 2026-10-17 |
 | No wholesale import of domain skills | — | google/skills | Updates are mostly product-specific; 2026-10-17 reference-refresh design (local `docs/specs/`, not committed) | 2026-10-17 |
+| Spec Kit methods live inside the existing skills; no Specify CLI, constitution, checklist command or second task file | brainstorming, writing-plans, verification, systematic-debugging, security-baseline | Spec Kit's own lifecycle and commands | One workflow, one plan file; `modifications.md` Revisions 1–2 (local, not committed) | 2026-11-26 |
+| Unmet acceptance criteria become proposed plan tasks under the amendment rule, never auto-appended | verification-before-completion | Spec Kit `converge` appends tasks itself | Keeps plan approval authoritative | 2026-11-26 |
+| Unclaimed changes in a parallel wave keep every task they could affect unchecked until the change is in approved scope or the user decides on it | dispatching-parallel-agents "Review between waves" step 4 | Superpowers marks a task complete after its own review and runs tasks one at a time | Parallel waves share a branch; `tests/scenarios/results/2026-11-27-dispatch-report-names-one-commit-skill-after-v3-short.md` | 2026-11-27 |
 
 ## Exceptions and wording locks
 
@@ -47,3 +52,34 @@ the maintainer confirms it.
 |---|---|---|---|
 | A handoff or progress file for resuming sessions | Superpowers ledger `progress.md`; Agent Skills "Restartable Session Boundaries" | Plan checkboxes, plan amendments and `git log` already resume planned work; a second file duplicates them and grows the bootstrap | 2026-11-26 |
 | Asking the user to choose inline or subagent execution | — | Not needed (maintainer decision) | 2026-11-26 |
+| GateGuard: deny each file's first edit until investigation questions are answered | ECC | ECC's own pilot: 72 sessions, all arms passed, ~45% more turns, effect unmeasured | 2026-11-26 |
+| Requirements-quality checklists and a project constitution | Spec Kit `checklist`, `constitution` | Designs are written in dialogue and self-reviewed; AGENTS.md/CLAUDE.md and coding-standards cover principles | 2026-11-26 |
+| A rule against speculative interfaces, factories and config options | ECC `rules/common/coding-style.md` | Covered by `references/anti-patterns.md` "Speculative generality" | 2026-11-26 |
+
+## 2026-11 refresh decisions
+
+Every idea the 2026-11 refresh considered, by reference (IDs from the
+maintainer's local review notes). Adopted ideas follow upstream unless a
+row above records a difference.
+
+| Reference | Adopted → where | Skipped → why |
+|---|---|---|
+| Spec Kit | worth-building check (SK1), decision record (SK2), ranked slices (SK9) → brainstorming; two-way plan scan (SK3) → writing-plans; acceptance-criteria evidence (SK4) → verification; triage outcomes (SK7) → systematic-debugging; untrusted reports (SK8) → SEC-11 | checklist, constitution (SK5, SK6) → rejected row above; extensions and presets (SK10) → Spec Kit CLI tooling |
+| Superpowers | question discipline, why first, named options, no reopening, Approaches (SP1–SP5) → brainstorming; compaction size limit and `references/` layout (SP6, SP7) → writing-skills, `tools/catalog.py`; cannot-verify items (SP8) → verification; review from the recorded base (SP9) → dispatching-parallel-agents; call-site check on a changed contract (SP13) → code-review | helper-script paths (SP10) → no helper scripts here; harness bootstrap fixes (SP11) → harnesses not supported; human-written PR templates (SP12) → solo-maintained |
+| ECC | untrusted issue content (EC1) → SEC-11; duplicate / already-fixed outcomes (EC2) → systematic-debugging | speculative-abstraction rule (EC3), GateGuard (EC4) → rejected rows above; shared-function guard, evidence reconciliation (EC5, EC6) → already covered; PostgreSQL migration detail (EC7) → stack-specific; domain skills (EC8) → product-specific |
+| google/skills | — | product skills, Gerrit CLI (GS1, GS2) → "No wholesale import of domain skills"; link-checker CI (GS3) → CI exists; a local test covers the moved files |
+| AI-DLC | recommended choice in the decision record (AD1) → brainstorming; entry-point evidence (AD2) → verification; deploy-target check (AD3) → releasing-safely; no-git hint (AD6, maintainer 2026-11-27) → tool-mapping fallback (Task 10b) | documents-first inception (AD4) → covered; approver names (AD5) → solo maintainer; engine features (AD7) → "No lifecycle or orchestration engine" |
+| Agent Skills | evidence on the reviewed ref (AS1) → code-review; crash/rollback at the real boundary (AS2) → test-driven-development; docs vs code check (AS3) → brainstorming, systematic-debugging; caller validation (AS4, with SP13) → code-review caller search | versioned specs, authorization, dependency review (AS5, AS7) → already covered; context threshold (AS6) → host-specific; accessibility skill, shared checklists (AS8) → domain / packaging |
+
+## Reference baselines
+
+The commit each reference was last reviewed at. Diff the next refresh from here.
+
+| Reference | Commit | Reviewed |
+|---|---|---|
+| Superpowers | `22f0b46` (v7.0.2) | 2026-11-26 |
+| Spec Kit | `f61648db` | 2026-11-26 |
+| ECC | `4adeee67` | 2026-11-26 |
+| Agent Skills | `e997ac5` | 2026-11-26 |
+| google/skills | `afc7485` | 2026-11-26 |
+| AI-DLC | `5cd01e977` | 2026-11-26 |

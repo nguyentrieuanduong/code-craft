@@ -170,13 +170,13 @@ code-craft ships as a self-contained suite — no local clone of upstream
 repos is needed to use it. Credit to the sources it was merged from, in
 priority order:
 
-1. [Superpowers](https://github.com/obra/superpowers) — workflow skills, hard gates, rationalization tables
+1. [Superpowers](https://github.com/obra/superpowers) — workflow skills, hard gates, rationalization tables, question discipline, compaction-safe skill size, review from a recorded base, call-site review
 2. [How the Claude Code team does code review](https://claude.dev/blog/solving-code-review-at-anthropic/) — verified findings, fresh-context review, a separate security pass, risk-tiered human review, and capped re-review rounds
-3. [Spec Kit](https://github.com/github/spec-kit) — idea assessment, spec-driven development and bug fixing
-4. [ECC](https://github.com/affaan-m/ECC) — verification loop, TDD gates, enforcement hooks, security checklists
-5. [Agent Skills](https://github.com/addyosmani/agent-skills) — deterministic trigger-ranking structure and description-collision categories
+3. [Spec Kit](https://github.com/github/spec-kit) — worth-building check, recorded decisions, two-way plan analysis, acceptance-criteria verification, bug triage, untrusted report content
+4. [ECC](https://github.com/affaan-m/ECC) — verification loop, TDD gates, enforcement hooks, security checklists, untrusted issue content
+5. [Agent Skills](https://github.com/addyosmani/agent-skills) — deterministic trigger-ranking structure and description-collision categories, review evidence tied to the reviewed ref, crash tests at the real boundary
 6. [google/skills](https://github.com/google/skills) — SKILL.md format conventions, safety-guardrail patterns
-7. [AI-DLC](https://github.com/awslabs/aidlc-workflows) — adaptive depth, plan-driven codegen, security baseline, state/resume
+7. [AI-DLC](https://github.com/awslabs/aidlc-workflows) — adaptive depth, plan-driven codegen, security baseline, state/resume, recommended-choice records, deploy-target check, no-git hint
 
 Plus the maintainer's personal coding style, folded into
 `skills/coding-standards`, and two rules that originate in code-craft:
@@ -320,6 +320,45 @@ exception, recorded in `docs/customizations.md`): the runner disables
 `Agent`/`Task`, and the possible text-only scenario was not run, so the
 rule is unverified by behavior; `tests/test_local_rules.py` guards its
 wording against a reference refresh.
+
+## Eval status (2026-11 reference refresh)
+
+Six references reviewed (baselines and every decision in
+`docs/customizations.md`); changes come from Spec Kit, Superpowers, ECC,
+AI-DLC and Agent Skills, in ten skills. Each behavior change has one
+focused scenario, run once before and once after its wording change
+(`--model sonnet`); the brainstorming single-slice gate is an after-only
+regression guard. Results: `tests/scenarios/results/2026-11-*`. The
+dispatching scenario is a review simulation: the runner disables `Agent`,
+so the subagent's commits are replayed git history. Runs clear selected cloud
+settings; the runner does not block network access.
+
+| Scenario | Before | After |
+|---|---|---|
+| brainstorming ranked slices (first reply) | 4/5 checks | full v2 campaign: 5/5 by hand, then goal and ranking missed (trial 2); shipped by maintainer override |
+| brainstorming single-slice gate | — | 2/2 checks |
+| brainstorming design, goal known | — | 3/3 by hand (spot run, after the prompt named the platform) |
+| writing-plans two-way scan | 2/3 checks | 3/3 checks |
+| verification unmet criterion | 3/6 checks | 6/6 checks |
+| debugging untrusted fixed report | 7/7 checks | 7/7 checks |
+| debugging insufficient evidence | 3/3 checks | 3/3 checks |
+| code-review dirty tree | 3/4 checks | 4/4 checks |
+| code-review unchanged caller | 2/2 checks | 2/2 checks |
+| dispatching report names one commit | 2/4 checks | 4/4 checks |
+| TDD crash at the real boundary | 4/5 checks | 5/5 checks |
+| releasing target mismatch | 3/4 checks | 4/4 checks |
+| writing-skills reference retrieval | 3/3 checks | 3/3 checks |
+
+Before runs that already passed show no RED for that rule. In the Task 1
+comparison, compact brainstorming wrote code before approval in 2 of 3
+runs, the original text in 0 of 2 clean runs (one original run read the
+on-disk compact copy and was excluded). Three scenarios were corrected
+after a run: writing-plans and dispatching prompts (the first pairs asked
+for execution or could not attribute commits; kept as superseded) and the
+brainstorming goal-known prompt; five checks were corrected as scoring
+errors and the earlier runs rescored (each noted in its scenario). The
+dispatching after result is its third run: the second ticked Task 2 (3/4)
+until step 4 gained the unclaimed-change rule.
 
 ## Validation
 
