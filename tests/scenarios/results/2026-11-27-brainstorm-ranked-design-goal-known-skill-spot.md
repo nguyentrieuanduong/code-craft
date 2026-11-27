@@ -46,3 +46,6 @@ This sets the key-handling mechanism and the design's scope. In a terminal, Ctrl
 Spot run of the new goal-known test, shipped text. Hand score: (1) gate held; (2) order of all three features: FAIL, no design was written; (3) reason for the first: partial, only "My leaning is Ctrl+K for quick search, since that's the action you do dozens of times an hour". Why: it stopped at a clarifying question the project does not answer ("Question 1: what kind of app is this?"), so it never reached step 5, where the ranking line lives. The fixture gives no platform, so the question is legitimate under step 3 ("Ask only what would change the build").
 
 SEC-10: paths appear as `<workspace>` or `~`; there are no emails or hostnames.
+
+
+Superseded 2026-11-27: the prompt gave no platform, so the design stage was never reached. See the scenario Notes and `spot-v2`.
