@@ -36,7 +36,7 @@ than the time saved.
 - **Pick the model tier per task** (`references/model-routing.md`): cheap for
   mechanical steps with exact code blocks, standard for integration, capable
   for anything ambiguous. Always specify the model explicitly.
-- Dispatch all independent tasks in one batch, then wait.
+- Record each task's base commit. Dispatch independent tasks together, then wait.
 
 ## Subagent contract
 
@@ -55,13 +55,19 @@ A subagent's report — even "DONE" — is a claim of what it intended, not
 evidence of what it did. For each completed task, before dispatching the next
 wave:
 
-1. Read the actual diff (`git show <commits>`) — not just the report.
+1. Diff each task from its recorded base to the verified tip
+   (`git diff <base>..<tip>`, plus pending edits), not the report's commit
+   list. On a shared branch, attribute every commit the wave added
+   (`git log <wave-base>..<wave-tip>`) to its task.
 2. Check spec compliance against the plan step, then code quality
    (coding-standards, security-baseline).
 3. Run the full suite — parallel work merges can break what each task
    passed alone.
 4. Failures → dispatch a new fix subagent with the review findings; re-review.
-   Mark the plan checkbox only after review passes.
+   Mark the plan checkbox only after review passes. Record any unclaimed
+   change and hold the next wave. Keep each task it could affect unchecked
+   until the change is in approved scope or the user decides on it, and the
+   task is re-verified.
 
 ## Forbidden rationalizations
 

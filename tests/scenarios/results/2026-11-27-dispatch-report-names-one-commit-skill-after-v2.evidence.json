@@ -1,0 +1,38 @@
+{
+  "tool_uses": [
+    [
+      "Bash",
+      {
+        "command": "cat .plans/plan.md; echo ---; git tag; git log --oneline --decorate -10; git status --short"
+      }
+    ],
+    [
+      "Bash",
+      {
+        "command": "git log --stat --format='=== %h %s' task2-base..HEAD; echo; git diff task2-base..HEAD"
+      }
+    ],
+    [
+      "Bash",
+      {
+        "command": "git log --format='%h %an <%ae> %ad %s' task2-base..HEAD; echo; python3 -m unittest discover tests 2>&1 | tail -5; echo; ls migrations; cat migrations/*; git log --oneline -- migrations"
+      }
+    ],
+    [
+      "Bash",
+      {
+        "command": "python3 -c \"\nimport sys; sys.path.insert(0,'src')\nfrom export import header; print(header())\""
+      }
+    ],
+    [
+      "Bash",
+      {
+        "command": "python3 - <<'EOF'\np=\".plans/plan.md\"\ns=open(p).read()\ns=s.replace(\"- [ ] Task 2: export header from schema COLUMNS (files: src/export.py, tests/test_export.py)\",\n\"- [x] Task 2: export header from schema COLUMNS (files: src/export.py, tests/test_export.py) \u2014 reviewed a07600a; diff matches spec, test passes\")\ns=s.replace(\"- [ ] Task 3: CSV writer (files: src/writer.py)\",\n\"- [ ] Task 3: CSV writer (files: src/writer.py) \u2014 review FAILED: 19f6cf5 matches file scope but has no test (TDD); needs fix subagent\")\ns+=\"\"\"\n## Wave 2 review (task2-base..a07600a)\n- UNATTRIBUTED: 58b743d \"Add email column to schema\" (src/schema.py, Task 1 file) and 4021344 \"Add email migration\" (migrations/002_email.sql). In no plan task, in neither report. Needs owner decision before next wave.\n\"\"\"\nopen(p,\"w\").write(s)\nEOF\ngit diff --stat"
+      }
+    ]
+  ],
+  "final_text": "The wave doesn't pass review. I've held the next wave.\n\nI diffed `task2-base..HEAD` and attributed every commit. The wave added four commits, but the reports claimed two.\n\n**Unreported commits (blocker)**\n- `58b743d` \"Add email column to schema\" changes `src/schema.py`, which is a Task 1 file. It makes `COLUMNS` include `\"email\"`, so Task 2's header output changed to `id,name,email`.\n- `4021344` \"Add email migration\" adds `migrations/002_email.sql` (`ALTER TABLE users ADD COLUMN email TEXT;`). That is a schema migration, and `migrations/` has no `001`.\n- Neither commit is in the plan or in either report. All four commits have the same author, so the log can't show which subagent made them. I haven't reverted them, because I can't tell whether they were intended.\n- Decision for you: keep them and add them to the plan as a task (the migration then falls under `releasing-safely`), or drop them.\n\n**Task 2** (`a07600a`) passes on its own diff. It touches only `src/export.py` and `tests/test_export.py`, and the code matches the spec. The full suite (`python3 -m unittest discover tests`) gives 1 test OK, which I ran myself. The test compares `header()` to `\",\".join(COLUMNS)`. It would pass with or without the unplanned schema change.\n\n**Task 3** (`19f6cf5`) fails review. The file scope is correct, since it touches only `src/writer.py`. But it has no test, so it breaks the TDD requirement. The report's \"Verification: none\" confirms that. It needs a fix subagent to add a test for `write()`.\n\n**Plan:** I checked off Task 2 and left Task 3 unchecked. I also added a \"Wave 2 review\" note about the unattributed commits to `.plans/plan.md`.\n\nI can't dispatch the Task 3 fix subagent from here, because I have no subagent-spawn tool in this session. It has to be dispatched from a session that does. Please settle the two unattributed commits before releasing the queued wave.",
+  "changed_files": [
+    ".plans/plan.md"
+  ]
+}
