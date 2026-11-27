@@ -53,6 +53,17 @@ class CatalogTest(unittest.TestCase):
             self.write_skill(name)
         return self.write_cases(names)
 
+    def test_skill_file_size_limit(self):
+        self.build_valid_repository()
+        path = self.root / "skills" / "alpha" / "SKILL.md"
+        base = path.read_bytes()
+        path.write_bytes(base + b"x" * (catalog.MAX_SKILL_BYTES - len(base)))
+        report = catalog.validate_repository(self.root)
+        self.assertFalse(any("exceeds" in error and "bytes" in error for error in report.errors))
+        path.write_bytes(path.read_bytes() + b"x")
+        report = catalog.validate_repository(self.root)
+        self.assertIn("alpha: SKILL.md exceeds 18000 bytes", report.errors)
+
     def test_loads_folded_description(self):
         path = self.root / "skills" / "folded" / "SKILL.md"
         path.parent.mkdir()

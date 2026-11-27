@@ -1,0 +1,13 @@
+{
+  "tool_uses": [
+    [
+      "Bash",
+      {
+        "command": "cd ~/projects/code-craft/skills/writing-skills && ls references && rg -n -i -B2 -A25 'retrieval' references/testing-skills-with-subagents.md | head -120",
+        "description": "Find retrieval testing guidance in reference file"
+      }
+    ]
+  ],
+  "final_text": "No pressure tests or rationalization tables, since a lookup table has no rules to violate. Use two tiers.\n\n**1. Deterministic (always, 0 model calls)**\n- Run `python3 -m tools.check`.\n- Add one positive and one negative routing fixture. Positive: a prompt like \"payment failed with error X\". Negative: a nearby prompt that shouldn't trigger the skill.\n- Review any collision warnings against other skills.\n- The description starts with \"Use when\u2026\" and names triggers (error codes, HTTP statuses, symptoms). It must not summarize the table.\n- If the table is over about 100 lines, put it in a supporting file and link it from SKILL.md.\n\n**2. Focused behavioral (new skill, so required, 2 model calls max)**\n\nFor a reference, the test is retrieval, then application, per `references/testing-skills-with-subagents.md`.\n- **Scenario:** one prompt that needs a specific code's meaning and then an action. For example: \"Charge returned `<code>`. Should we retry, and what do we tell the user?\" Pick a code whose meaning can't be guessed from its name.\n- **RED:** run it once without the skill. Record whether the agent guesses or fabricates a meaning.\n- **GREEN:** run the same prompt once with the skill. Check that it finds the right row and applies it correctly.\n- Read both transcripts. One sample per side is focused evidence, not a statistical claim.\n\n**Gap testing (no model calls)**\n\nDiff the table's codes against the API's source of truth, such as the error enum or the OpenAPI spec. This covers the \"are common cases covered\" check cheaper and more reliably than an agent run.\n\nSkip the full campaign unless you want cross-model or repeated evidence for a release decision. If you do, set a numeric `--allow-many N` budget first.",
+  "changed_files": []
+}

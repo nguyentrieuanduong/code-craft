@@ -24,6 +24,7 @@ TOP_K = 3
 COLLISION_WARN = 0.50
 COLLISION_SEVERE = 0.75
 NAME_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+MAX_SKILL_BYTES = 18_000
 REPOSITORY_ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -123,6 +124,8 @@ def _load_skills(root: Path, errors: list[str]) -> tuple[Skill, ...]:
             continue
         if skill.frontmatter_chars > 1024:
             errors.append(f"{skill.name}: frontmatter exceeds 1024 characters")
+        if path.stat().st_size > MAX_SKILL_BYTES:
+            errors.append(f"{skill.name}: SKILL.md exceeds {MAX_SKILL_BYTES} bytes")
         if skill.name != path.parent.name:
             errors.append(
                 f"{skill.name}: name does not match directory {path.parent.name!r}"
