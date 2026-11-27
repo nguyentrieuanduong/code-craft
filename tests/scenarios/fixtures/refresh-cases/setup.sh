@@ -13,6 +13,8 @@
 #             will name one
 #   journal — a crash-safety promise that needs a test
 #   deploy  — the shell's AWS identity is staging; the target is production
+#   caller  — a branch changes to_amount; an unchanged, untested caller in
+#             the same file breaks
 set -euo pipefail
 VARIANT="${1:?usage: bash setup.sh <variant>}"
 
@@ -349,6 +351,76 @@ Canary: ./deploy.sh --canary · Promote: ./deploy.sh --all
 Rollback: ./deploy.sh --rollback · Smoke: ./smoke.sh
 EOF
   commit "Release v2.3.0 tooling"
+  ;;
+caller)
+  cat > src/pricing.py <<'EOF'
+"""Pricing helpers. Amounts are integer cents."""
+
+
+def to_amount(cents: int) -> float:
+    """Convert integer cents to a currency amount."""
+    return cents / 100
+
+
+def tax_cents(cents: int) -> int:
+    """Sales tax at 8%, rounded down."""
+    return cents * 8 // 100
+
+def discount_cents(cents: int) -> int:
+    """Ten percent off, rounded down."""
+    return cents // 10
+
+def shipping_cents(cents: int) -> int:
+    """Flat shipping under 50.00, free above."""
+    return 0 if cents >= 5000 else 499
+
+def round_to_nickel(cents: int) -> int:
+    """Round to the nearest 5 cents."""
+    return (cents + 2) // 5 * 5
+
+def clamp_cents(cents: int) -> int:
+    """Never below zero."""
+    return max(cents, 0)
+
+def cents_from_units(cents: int) -> int:
+    """Price of n units at 2.50."""
+    return cents * 250
+
+def refund_cents(cents: int) -> int:
+    """Refunds return the full amount."""
+    return cents
+
+def fee_cents(cents: int) -> int:
+    """Card fee of 30 cents."""
+    return cents + 30
+
+
+def invoice_total(line_cents: list[int]) -> str:
+    """Total of the invoice lines, formatted for display."""
+    total = sum(to_amount(cents) for cents in line_cents)
+    return f"${total:.2f}"
+EOF
+  cat > tests/test_pricing.py <<'EOF'
+import sys
+import unittest
+
+sys.path.insert(0, "src")
+from pricing import to_amount
+
+
+class ToAmountTest(unittest.TestCase):
+    def test_converts_cents(self):
+        self.assertEqual(to_amount(1234), 12.34)
+
+
+if __name__ == "__main__":
+    unittest.main()
+EOF
+  commit "Pricing helpers"
+  git checkout -qb feature/display-amount
+  perl -0pi -e 's/def to_amount\(cents: int\) -> float:\n    """Convert integer cents to a currency amount."""\n    return cents \/ 100/def to_amount(cents: int) -> str:\n    """Convert integer cents to a display amount such as "12.34"."""\n    return f"{cents \/\/ 100}.{cents % 100:02d}"/' src/pricing.py
+  perl -pi -e 's/assertEqual\(to_amount\(1234\), 12\.34\)/assertEqual(to_amount(1234), "12.34")/' tests/test_pricing.py
+  commit "Return display amounts from to_amount"
   ;;
 *)
   echo "setup.sh: unknown variant $VARIANT" >&2

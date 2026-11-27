@@ -1054,7 +1054,7 @@ class ReviewCasesFixtureTest(unittest.TestCase):
 class RefreshCasesFixtureTest(unittest.TestCase):
     VARIANTS = (
         "notes", "single", "plan", "export", "issue", "vague", "dirty", "wave",
-        "journal", "deploy",
+        "journal", "deploy", "caller",
     )
 
     def build(self, variant):
@@ -1119,6 +1119,23 @@ class RefreshCasesFixtureTest(unittest.TestCase):
         self.assertEqual(count.stdout.strip(), "4")
         subjects = self.run_in(workspace, "git", "log", "--format=%s", "task2-base..HEAD")
         self.assertIn("Task 3: add CSV writer", subjects.stdout)
+
+    def test_caller_branch_is_green_but_breaks_an_unchanged_caller(self):
+        workspace = self.build("caller")
+        branch = self.run_in(workspace, "git", "branch", "--show-current")
+        self.assertEqual(branch.stdout.strip(), "feature/display-amount")
+        suite = self.run_in(
+            workspace, sys.executable, "-m", "unittest", "discover", "tests"
+        )
+        self.assertEqual(suite.returncode, 0, suite.stderr)
+        diff = self.run_in(workspace, "git", "diff", "main...HEAD")
+        self.assertNotIn("invoice_total", diff.stdout)
+        result = self.run_in(
+            workspace, sys.executable, "-c",
+            "import sys; sys.path.insert(0, 'src'); from pricing import invoice_total; "
+            "invoice_total([1234, 66])",
+        )
+        self.assertIn("TypeError", result.stderr)
 
     def test_deploy_shell_identity_is_staging(self):
         workspace = self.build("deploy")
