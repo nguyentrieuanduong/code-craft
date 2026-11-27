@@ -55,6 +55,9 @@ Commit at GREEN (or after refactor). One cycle ≈ one commit.
 1. **Happy path** — the documented, intended behavior.
 2. **Worst cases** — incorrect input, invalid configuration, boundary values,
    simulated crash/failure of a dependency. Every feature gets at least one.
+   A crash or rollback promise needs the real event: kill the process or
+   roll back a real transaction, then assert the promised recovery. An
+   injected exception or a mocked rollback doesn't count.
 3. **Input boundaries get a fuzz/property test — MANDATORY for anything
    parsing external input** (parsers, codecs, deserializers). Example-based
    tests alone do not complete such a function: add one test that throws
