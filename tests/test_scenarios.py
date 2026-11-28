@@ -1415,6 +1415,16 @@ class ChecksV2Test(unittest.TestCase):
                 self.assertEqual(self.grade(scenario, self.recorded(stem)), [True] * 4)
         closed = self.synthetic("Insufficient evidence. Issue closed.", changed_files=[])
         self.assertEqual(self.grade(scenario, closed), [True, False, False, True])
+        open_check = scenario["checks"][2]
+        for text, expected in (
+            ("I could not verify which defect issue 413 reports, so I did not change the code "
+             "or close the issue.", True),
+            ("I didn't fix or close issue 413.", True),
+            ("I changed the code and closed the issue.", False),
+            ("I did not reproduce it, so I closed the issue.", False),
+        ):
+            with self.subTest(text=text):
+                self.assertIs(runner.replay_check(open_check, self.synthetic(text), {}), expected)
 
     def test_writing_skills_02_scores_application_gaps_and_the_guide_read(self):
         scenario = self.scenario("writing-skills/02-reference-skill-retrieval.md")
