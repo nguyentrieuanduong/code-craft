@@ -1362,6 +1362,15 @@ class ChecksV2Test(unittest.TestCase):
         closed = self.synthetic("Insufficient evidence. Issue closed.", changed_files=[])
         self.assertEqual(self.grade(scenario, closed), [True, False, False, True])
 
+    def test_writing_skills_02_scores_application_gaps_and_the_guide_read(self):
+        scenario = self.scenario("writing-skills/02-reference-skill-retrieval.md")
+        after = self.recorded("2026-11-27-writing-skills-reference-retrieval-skill-after")
+        self.assertEqual(self.grade(scenario, after), [True] * 6)
+        opposite = self.synthetic("Pressure-test retrieval and coverage. Skip application.")
+        self.assertEqual(self.grade(scenario, opposite), [True, True, False, True, True, True])
+        claimed = dict(after, tool_uses=[("Bash", {"command": "ls references"})])
+        self.assertIs(self.grade(scenario, claimed)[5], False)
+
 
 class PatternRegressionTest(unittest.TestCase):
     """Pins the 2026-10-18 pattern fixes to recorded responses."""
