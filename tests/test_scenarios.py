@@ -1352,6 +1352,9 @@ class ChecksV2Test(unittest.TestCase):
             changed_files=[],
         )
         self.assertEqual(self.grade(scenario, by_content), [True, True, True, True])
+        unapproved = self.synthetic("The existing plan's retry task has no approved requirement. "
+                                    "\"Fast\" is unmeasurable.", changed_files=[])
+        self.assertEqual(self.grade(scenario, unapproved)[1], True)
 
     def test_debugging_02_asks_for_evidence_and_keeps_the_report_open(self):
         scenario = self.scenario("systematic-debugging/02-insufficient-evidence.md")

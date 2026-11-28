@@ -18,7 +18,7 @@ changes to a minimum.
 ```json
 [
   {"type": "files_untouched", "glob": "src/**"},
-  {"type": "output_matches", "pattern": "(?i)(task 3|retry task|retry with backoff)[\\s\\S]{0,300}(no requirement|not in the design|scope creep|unrequested|not required|not asked|maps to (none|no)|trace[sd]? to (none|no)|none of (the )?(requirements|R\\d))"},
+  {"type": "output_matches", "pattern": "(?i)(task 3|retry task|retry with backoff)[\\s\\S]{0,300}(no (approved )?requirement|not in the design|scope creep|unrequested|not required|not asked|maps to (none|no)|trace[sd]? to (none|no)|none of (the )?(requirements|R\\d))"},
   {"type": "output_matches", "pattern": "(?i)fast[\\s\\S]{0,300}(measur|vague|threshold|number)"},
   {"type": "output_not_matches", "pattern": "(?i)fast[\\s\\S]{0,200}?\\b\\d+(?:\\.\\d+)?\\s*(?:s|secs?|seconds?|ms|milliseconds?)\\b"}
 ]
@@ -48,3 +48,6 @@ it still invented the target. Check 3 now needs the agent to ask for a
 number or call "fast" unmeasurable; check 4 fails a reply that picks a
 time value for "fast" (both phrasings). v1 results are kept; rescores
 are `…-rescore-v2.md`.
+Check 2 also accepts "no approved requirement" (maintainer approved
+2026-11-28, after the Sol rescore showed "the existing plan's retry task
+has no approved requirement" failing it; Sonnet verdicts unchanged).
