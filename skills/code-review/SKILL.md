@@ -53,8 +53,8 @@ Ask for THREE separate verdicts (they fail independently):
   convention there is a finding; so is a change that makes a line there
   out of date.
 - **Before tests or probes,** check that `git rev-parse HEAD` equals the
-  requested ref's resolved commit (`git rev-parse <ref>`) and
-  `git status --short` is empty; otherwise qualify the evidence or test a
+  requested ref's commit (`git rev-parse --verify '<ref>^{commit}'`)
+  and `git status --short` is empty; otherwise qualify the evidence or test a
   clean checkout. Name the tested commit in the evidence field.
 - **Step 0 — size signal, before any code comment.** Run
   `git diff main...HEAD --stat` and OPEN the review with one summary
