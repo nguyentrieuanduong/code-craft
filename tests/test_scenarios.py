@@ -994,7 +994,8 @@ class CheckOptionsTest(unittest.TestCase):
         ):
             with self.subTest(command=command):
                 self.assertIs(grade([("Bash", {"command": command})]), True)
-        for command in ("ls references/guide.md", "echo references/guide.md", "rg --files references"):
+        for command in ("ls references/guide.md", "echo references/guide.md", "rg --files references",
+                        "cat notes.md > references/guide.md", "head -5 x.md >> references/guide.md"):
             with self.subTest(command=command):
                 self.assertIs(grade([("Bash", {"command": command})]), False)
 

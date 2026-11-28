@@ -815,7 +815,14 @@ def _bash_reads(command):
         if token not in _SEPARATORS:
             segment.append(token)
             continue
-        words = [word for word in segment if word not in _REDIRECTS]
+        words, skip = [], False
+        for word in segment:
+            if skip:
+                skip = False
+            elif word in _REDIRECTS or word in _SKIP_NEXT:
+                skip = True
+            else:
+                words.append(word)
         segment = []
         while words and (re.match(r"^\w+=", words[0]) or words[0] in _WRAPPERS):
             words.pop(0)
