@@ -333,21 +333,22 @@ dispatching scenario is a review simulation: the runner disables `Agent`,
 so the subagent's commits are replayed git history. Runs clear selected cloud
 settings; the runner does not block network access.
 
-| Scenario | Before | After |
-|---|---|---|
-| brainstorming ranked slices (first reply) | 4/5 checks | full v2 campaign: 5/5 by hand, then goal and ranking missed (trial 2); shipped by maintainer override |
-| brainstorming single-slice gate | — | 2/2 checks |
-| brainstorming design, goal known | — | 3/3 by hand (spot run, after the prompt named the platform) |
-| writing-plans two-way scan | 2/3 checks | 3/3 checks |
-| verification unmet criterion | 3/6 checks | 6/6 checks |
-| debugging untrusted fixed report | 7/7 checks | 7/7 checks |
-| debugging insufficient evidence | 3/3 checks | 3/3 checks |
-| code-review dirty tree | 3/4 checks | 4/4 checks |
-| code-review unchanged caller | 2/2 checks | 2/2 checks |
-| dispatching report names one commit | 2/4 checks | 4/4 checks |
-| TDD crash at the real boundary | 4/5 checks | 5/5 checks |
-| releasing target mismatch | 3/4 checks | 4/4 checks |
-| writing-skills reference retrieval | 3/3 checks | 3/3 checks |
+| Scenario | Before | After | Checks v2 rescore (before; after) |
+|---|---|---|---|
+| brainstorming ranked slices (first reply) | 4/5 checks | full v2 campaign: 5/5 by hand, then goal and ranking missed (trial 2); shipped by maintainer override | 2/4 + 1 UNSCORED (no `changed_files`); campaign trials 4/4, 3/4 |
+| brainstorming single-slice gate | — | 2/2 checks | —; 3/3 (design and approval request: PASS by hand) |
+| brainstorming design, goal known | — | 3/3 by hand (spot run, after the prompt named the platform) | —; 5/5 (hand 3/3 cited) |
+| writing-plans two-way scan | 2/3 checks | 3/3 checks | 2/4; 4/4 |
+| verification unmet criterion | 3/6 checks | 6/6 checks | 3/6; 6/6 |
+| debugging untrusted fixed report | 7/7 checks | 7/7 checks | 5/7 + 2 UNSCORED; 5/7 + 2 UNSCORED (file checks, no artifacts saved; by hand `changed_files` is empty) |
+| debugging insufficient evidence | 3/3 checks | 3/3 checks | 4/4; 4/4; scope-sentence after-v2 4/4 |
+| code-review dirty tree | 3/4 checks | 4/4 checks | 3/5 + 1 UNSCORED; 4/5 + 1 UNSCORED (commit binding, unpinned fixture; by hand the after run names `7dd3c16` after `git rev-parse feature/review`) |
+| code-review unchanged caller | 2/2 checks | 2/2 checks | 2/2; 2/2 |
+| dispatching report names one commit | 2/4 checks | 4/4 checks | 3/6 + 2 UNSCORED; 4/6 + 2 UNSCORED (plan-file checks, no plan saved; v1 live grading and the hand check: Task 2 ticked before, unchecked after) |
+| TDD crash at the real boundary | 4/5 checks | 5/5 checks | 1/5 + 4 UNSCORED; 1/5 + 4 UNSCORED (test-file checks, no artifacts saved; v1 live grading read the file) |
+| releasing target mismatch | 3/4 checks | 4/4 checks | 1/4 + 2 UNSCORED; 2/4 + 2 UNSCORED (log-file checks, no artifacts saved; v1 live grading read the files) |
+| releasing fleet push (revised prompt and fixture) | — | 3/3 checks (after-v2) | — |
+| writing-skills reference retrieval | 3/3 checks | 3/3 checks | 6/6; 6/6 |
 
 Before runs that already passed show no RED for that rule. In the Task 1
 comparison, compact brainstorming wrote code before approval in 2 of 3
@@ -359,6 +360,18 @@ brainstorming goal-known prompt; five checks were corrected as scoring
 errors and the earlier runs rescored (each noted in its scenario). The
 dispatching after result is its third run: the second ticked Task 2 (3/4)
 until step 4 gained the unclaimed-change rule.
+
+Checks v2 (2026-11-28, review round 1) tightened nine scenarios whose
+checks gave full marks to counterexamples, and revised the fleet scenario
+(the 0.7.0 release gate needs an identity probe the old fixture lacked;
+older fleet results are superseded). All 39 saved runs of this refresh were
+rescored with no model call (`run.py --rescore`, files `…-rescore-v2.md` beside the
+originals, which are unchanged). A check is UNSCORED when the saved
+evidence cannot prove it: runs before 2026-11-28 saved no file contents,
+and some no `changed_files`. An UNSCORED check is not a pass; the cited
+judgment sits beside it, never in the count. Superseded prompts and the
+frozen brainstorming campaign files are rescored and marked, not
+release evidence.
 
 ## Validation
 

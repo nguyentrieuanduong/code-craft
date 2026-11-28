@@ -73,6 +73,12 @@ row above records a difference.
 | AI-DLC | recommended choice in the decision record (AD1) → brainstorming; entry-point evidence (AD2) → verification; deploy-target check (AD3) → releasing-safely; no-git hint (AD6, maintainer 2026-11-27) → tool-mapping fallback (Task 10b) | documents-first inception (AD4) → covered; approver names (AD5) → solo maintainer; engine features (AD7) → "No lifecycle or orchestration engine" |
 | Agent Skills | evidence on the reviewed ref (AS1) → code-review; crash/rollback at the real boundary (AS2) → test-driven-development; docs vs code check (AS3) → brainstorming, systematic-debugging; caller validation (AS4, with SP13) → code-review caller search | versioned specs, authorization, dependency review (AS5, AS7) → already covered; context threshold (AS6) → host-specific; accessibility skill, shared checklists (AS8) → domain / packaging |
 
+Cross-model spot check (2026-11-28): GPT-6 Sol ran the 13 refresh scenarios
+locally (results not published; Sonnet stays the eval model). It led to one
+rule change, the systematic-debugging scope sentence (row in "Rules that
+originate here"), and to checks v2 corrections in writing-plans/04,
+dispatching/01, brainstorming/03 and debugging/02.
+
 ## Reference baselines
 
 The commit each reference was last reviewed at. Diff the next refresh from here.
