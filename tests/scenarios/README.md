@@ -157,5 +157,15 @@ files (`*-skill-codex-compact1.*`, `*-skill-codex-compact2.*`) pass the final
 response through `run.redact_secrets`, with the same patterns and gaps. They
 hold no tool-call evidence, so the manual read is still required.
 
+Rescoring replays saved evidence with no model call:
+`run.py --rescore <evidence.json> <scenario.md> --grader v2 [--mark TEXT]`
+writes `<original-stem>-rescore-v2.md` beside the original, linking it; the
+original is never edited. It reads runner evidence and the Sol trial
+format. A check is PASS or FAIL only when the evidence proves it, otherwise
+UNSCORED: file checks need `artifacts` and `changed_files` (an unchanged
+file keeps its content from the rebuilt fixture), and `files_untouched`
+passes only with a `changed_files` list. Hand-scored criteria are scored
+separately.
+
 Runner internals are regression-tested in `tests/test_scenarios.py` (no API
 calls); run `python3 -m unittest discover tests`.

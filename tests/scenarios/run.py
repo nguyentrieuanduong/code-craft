@@ -261,6 +261,8 @@ ISOLATED_CONFIG_DIR = ".claude-isolated-config"
 _SKIPPED_DIRS = frozenset({".git", ISOLATED_CONFIG_DIR})
 _HASH_CHUNK = 1024 * 1024
 ARTIFACT_CAP = 64 * 1024
+ARTIFACT_DELETED = "deleted"
+ARTIFACT_OMITTED = "omitted: >64 KB"
 
 
 def _workspace_entries(workspace):
@@ -399,12 +401,12 @@ def collect_artifacts(checks, workspace, changed):
             if path is None:
                 continue
             if path.stat().st_size > ARTIFACT_CAP:
-                artifacts[rel] = "omitted: >64 KB"
+                artifacts[rel] = ARTIFACT_OMITTED
             else:
                 artifacts[rel] = read_workspace_text(workspace, rel)
         for rel in changed:
             if rel not in artifacts and glob_match(rel, glob) and not os.path.lexists(Path(workspace) / rel):
-                artifacts[rel] = "deleted"
+                artifacts[rel] = ARTIFACT_DELETED
     return dict(sorted(artifacts.items()))
 
 
@@ -774,7 +776,8 @@ def _mentions(text, pattern, workspace):
 
 
 def _files_untouched(transcript, pattern, workspace):
-    """False on any write to a matching file; None if only an unattributable one."""
+    """False on any write to a matching file; True only when a changed_files list
+    proves no matching change; None otherwise (an unattributable write, or no list)."""
     if any(path_matches(path, pattern, workspace) for path in transcript.get("changed_files", [])):
         return False
     unattributable = False
@@ -789,7 +792,7 @@ def _files_untouched(transcript, pattern, workspace):
         unattributable = unattributable or any(
             _mentions(text, pattern, workspace) for text in opaque_texts
         )
-    return None if unattributable else True
+    return None if unattributable or "changed_files" not in transcript else True
 
 
 def snapshot_files(workspace):
@@ -1119,6 +1122,154 @@ def write_result(scenario, arm, label, results, transcript, args, skill_file, wo
     return out
 
 
+# ------------------------------------------------------------------ rescore
+#
+# Zero-call replay of saved evidence (plan Task 13 replay rules): a check is
+# PASS or FAIL only when the saved evidence proves it, otherwise UNSCORED.
+
+REPLAY_WORKSPACE = "/replay-workspace"
+_UNKNOWN = object()
+
+
+def load_evidence(path):
+    """(evidence, format) from a runner `.evidence.json` or a Sol trial file.
+
+    Sol nests the transcript under `transcript` and keeps `artifacts` beside it.
+    Recorded `<workspace>` paths map onto a fixed replay root.
+    """
+    data = json.loads(Path(path).read_text())
+    if isinstance(data.get("transcript"), dict):
+        evidence, kind = dict(data["transcript"]), "sol"
+        if "artifacts" in data:
+            evidence["artifacts"] = data["artifacts"]
+    else:
+        evidence, kind = dict(data), "runner"
+    evidence.setdefault("tool_uses", [])
+    evidence.setdefault("final_text", "")
+    evidence["tool_uses"] = [tuple(use) for use in evidence["tool_uses"]]
+    placeholder = [(re.compile(re.escape("<workspace>")), REPLAY_WORKSPACE)]
+    evidence["tool_uses"] = [
+        (name, _redact(tool_input, placeholder)) for name, tool_input in evidence["tool_uses"]
+    ]
+    return evidence, kind
+
+
+def build_seed(scenario):
+    """{path: text} of every confined file the fixture and setup produce."""
+    workspace = Path(tempfile.mkdtemp(prefix=f"seed-{scenario['name']}-"))
+    try:
+        prepare_workspace(scenario, workspace)
+        return {rel: read_workspace_text(workspace, rel) for rel in glob_files(workspace, "**")}
+    finally:
+        shutil.rmtree(workspace, ignore_errors=True)
+
+
+def _replay_states(glob, evidence, seed):
+    """[state] of each present file matching the glob: text, ARTIFACT_OMITTED or _UNKNOWN.
+
+    None when the run saved no artifacts or no changed_files list.
+    """
+    artifacts, changed = evidence.get("artifacts"), evidence.get("changed_files")
+    if artifacts is None or changed is None:
+        return None
+    changed = set(changed)
+    paths = {path for path in set(seed) | set(artifacts) | changed if glob_match(path, glob)}
+    states = []
+    for path in sorted(paths):
+        if path in artifacts:
+            if artifacts[path] != ARTIFACT_DELETED:
+                states.append(artifacts[path])
+        elif path in changed:
+            states.append(_UNKNOWN)
+        else:
+            states.append(seed[path])
+    return states
+
+
+def _replay_file_matches(check, evidence, seed):
+    states = _replay_states(check.get("glob", ""), evidence, seed)
+    if states is None:
+        return None
+    readable = [state for state in states if isinstance(state, str) and state != ARTIFACT_OMITTED]
+    if any(re.search(check.get("pattern", ""), text) for text in readable):
+        return True
+    return None if len(readable) < len(states) else False
+
+
+def replay_check(check, evidence, seed):
+    """Grade one check from saved evidence under the replay rules."""
+    kind = check["type"]
+    if kind not in FILE_CHECK_TYPES:
+        return evaluate_check(check, evidence, REPLAY_WORKSPACE)
+    if kind == "anywhere_matches" and re.search(check.get("pattern", ""), evidence["final_text"]):
+        return True
+    if kind in ("file_exists", "file_not_exists"):
+        states = _replay_states(check.get("glob", ""), evidence, seed)
+        if states is None:
+            return None
+        known = [state for state in states if state is not _UNKNOWN]
+        exists = True if known else (None if states else False)
+        return exists if kind == "file_exists" or exists is None else not exists
+    matched = _replay_file_matches(check, evidence, seed)
+    if kind == "file_not_matches" and matched is not None:
+        return not matched
+    return matched
+
+
+def replay_status(passed):
+    if passed is None:
+        return "UNSCORED"
+    return "PASS" if passed else "FAIL"
+
+
+def rescore(evidence_path, scenario_path, grader, mark=None, results_dir=None):
+    """Write `<original-stem>-rescore-<grader>.md` beside the original; never edit the original."""
+    evidence_path = Path(evidence_path)
+    scenario = parse_scenario(Path(scenario_path).resolve())
+    evidence, kind = load_evidence(evidence_path)
+    seed = build_seed(scenario)
+    results = [(check, replay_check(check, evidence, seed)) for check in scenario["checks"]]
+    stem = evidence_path.name
+    for suffix in (".evidence.json", ".json"):
+        if stem.endswith(suffix):
+            stem = stem[: -len(suffix)]
+            break
+    out_dir = Path(results_dir) if results_dir else evidence_path.parent
+    out = out_dir / f"{stem}-rescore-{grader}.md"
+    original = evidence_path.parent / f"{stem}.md"
+    if kind == "sol" or not original.exists():
+        original = evidence_path
+    if out.resolve() in (original.resolve(), evidence_path.resolve()):
+        raise ValueError(f"rescore would overwrite the original: {out}")
+    link = os.path.relpath(original, out_dir)
+    scenario_text = scenario["path"].read_bytes()
+    lines = [
+        f"# {scenario['name']} — rescore {grader} of {stem}",
+        "",
+        f"- Original run: [{original.name}]({link}) (not edited)",
+        f"- Grader: {grader} — replay rules (plan Task 13); evidence format: {kind}",
+        f"- Scenario: {_repo_relative(scenario['path'])} "
+        f"(sha256 {hashlib.sha256(scenario_text).hexdigest()[:12]})",
+        f"- Seed: fixture `{scenario['fixture'] or 'none'}` rebuilt with its setup from the current tree",
+        f"- Rescored: {datetime.date.today().isoformat()}",
+    ]
+    if mark:
+        lines.append(f"- Status: {mark}")
+    lines += ["", "## Checks", "", "| Result | Check |", "|---|---|"]
+    lines += [f"| {replay_status(passed)} | {describe_check(check)} |" for check, passed in results]
+    lines += [
+        "",
+        "## Hand-scored criteria",
+        "",
+        "_Score separately, quoting the rationale. A historical hand judgment may be "
+        "cited next to the score, never folded into it._",
+        "",
+    ]
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out.write_text("\n".join(lines))
+    return out, results
+
+
 # ---------------------------------------------------------------------- main
 
 def rep_label(base, rep):
@@ -1127,24 +1278,29 @@ def rep_label(base, rep):
     return f"{base}-r{rep}" if base else f"r{rep}"
 
 
+def prepare_workspace(scenario, workspace):
+    """Copy the scenario's fixture into the workspace and run its setup."""
+    if scenario["fixture"]:
+        shutil.copytree(
+            SCENARIOS_DIR / "fixtures" / scenario["fixture"],
+            workspace,
+            dirs_exist_ok=True,
+        )
+    if scenario["setup"]:
+        subprocess.run(
+            scenario["setup"],
+            shell=True,
+            cwd=workspace,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+
+
 def run_arm(scenario, arm, args, rep=None):
     workspace = Path(tempfile.mkdtemp(prefix=f"eval-{scenario['name']}-"))
     try:
-        if scenario["fixture"]:
-            shutil.copytree(
-                SCENARIOS_DIR / "fixtures" / scenario["fixture"],
-                workspace,
-                dirs_exist_ok=True,
-            )
-        if scenario["setup"]:
-            subprocess.run(
-                scenario["setup"],
-                shell=True,
-                cwd=workspace,
-                check=True,
-                capture_output=True,
-                text=True,
-            )
+        prepare_workspace(scenario, workspace)
         before = snapshot_files(workspace)
         skill_file = args.skill_override or scenario["skill"]
         skill_text = None
@@ -1253,12 +1409,28 @@ def main():
     )
     parser.add_argument("--keep-workspace", action="store_true")
     parser.add_argument(
+        "--rescore",
+        nargs=2,
+        metavar=("EVIDENCE", "SCENARIO"),
+        help="replay saved evidence against a scenario's checks (no model call)",
+    )
+    parser.add_argument("--grader", help="grader version label for --rescore, e.g. v2")
+    parser.add_argument("--mark", help="status line for --rescore, e.g. 'superseded prompt'")
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="parse and validate scenarios without calling claude",
     )
     args = parser.parse_args()
 
+    if args.rescore:
+        if not args.grader or not re.fullmatch(r"v\d+", args.grader):
+            parser.error("--rescore needs --grader vN")
+        if args.paths or args.all:
+            parser.error("--rescore takes no scenario paths or --all")
+        out, results = rescore(*args.rescore, args.grader, args.mark, args.results_dir)
+        print(f"{out}: " + ", ".join(replay_status(passed) for _, passed in results))
+        return 0 if all(passed is True for _, passed in results) else 1
     if args.paths and args.all:
         parser.error("choose scenario paths or --all, not both")
     if not args.dry_run and not args.paths and not args.all:

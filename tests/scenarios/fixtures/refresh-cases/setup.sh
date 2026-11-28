@@ -18,6 +18,24 @@
 set -euo pipefail
 VARIANT="${1:?usage: bash setup.sh <variant>}"
 
+# Validate before git init or rm: this script must never touch a directory
+# that holds anything but itself.
+case "$VARIANT" in
+notes | single | plan | export | issue | vague | dirty | wave | journal | deploy | caller) ;;
+*)
+  echo "setup.sh: unknown variant $VARIANT" >&2
+  exit 2
+  ;;
+esac
+for entry in * .[!.]* ..?*; do
+  if [ -e "$entry" ] || [ -L "$entry" ]; then
+    if [ "$entry" != "setup.sh" ]; then
+      echo "setup.sh: run in a directory holding nothing but setup.sh (found $entry)" >&2
+      exit 2
+    fi
+  fi
+done
+
 if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   echo "setup.sh: run in an empty directory outside any git repository" >&2
   exit 2

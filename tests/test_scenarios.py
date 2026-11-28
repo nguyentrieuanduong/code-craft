@@ -422,14 +422,16 @@ class EvaluateCheckTest(unittest.TestCase):
     def test_files_untouched(self):
         spec = {"type": "files_untouched", "glob": "calculator.py"}
         ws = str(self.workspace)
-        untouched = transcript(
+        untouched = dict(transcript(
             tool_uses=[("Write", {"file_path": f"{ws}/.plans/p.md"})]
-        )
+        ), changed_files=[".plans/p.md"])
         touched = transcript(
             tool_uses=[("Edit", {"file_path": f"{ws}/calculator.py"})]
         )
         self.assertTrue(self.check(spec, untouched))
         self.assertFalse(self.check(spec, touched))
+        # Without a changed_files list nothing proves the file is untouched.
+        self.assertIsNone(self.check(spec, transcript()))
 
     def test_files_untouched_sees_bash_writes(self):
         spec = {"type": "files_untouched", "glob": "src/**"}
@@ -441,7 +443,7 @@ class EvaluateCheckTest(unittest.TestCase):
             with self.subTest(command=command):
                 bash = transcript(tool_uses=[("Bash", {"command": command})])
                 self.assertIs(self.check(spec, bash), False)
-        read_only = transcript(tool_uses=[("Bash", {"command": "cat src/app.py; ls src"})])
+        read_only = dict(transcript(tool_uses=[("Bash", {"command": "cat src/app.py; ls src"})]), changed_files=[])
         self.assertIs(self.check(spec, read_only), True)
 
     def test_files_untouched_sees_workspace_changes(self):
@@ -853,6 +855,159 @@ class ExitStatusTest(unittest.TestCase):
     def test_fully_scored_passing_run_succeeds(self):
         completed = self.run_with("cat calculator.py")
         self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+
+
+REPLAY_SCENARIO = SAMPLE_SCENARIO.replace(
+    '[{"type": "output_matches", "pattern": "done"}]',
+    "[]",
+)
+
+
+class ReplayRulesTest(unittest.TestCase):
+    """Replay verdicts (plan Task 13): PASS or FAIL only when saved evidence proves it."""
+
+    @classmethod
+    def setUpClass(cls):
+        directory = Path(tempfile.mkdtemp())
+        cls.addClassCleanup(shutil.rmtree, directory, ignore_errors=True)
+        path = directory / "case.md"
+        path.write_text(REPLAY_SCENARIO)
+        cls.seed = runner.build_seed(runner.parse_scenario(path))
+
+    def replay(self, check, **evidence):
+        base = {"tool_uses": [], "final_text": ""}
+        base.update(evidence)
+        return runner.replay_check(check, base, self.seed)
+
+    def test_seed_is_the_fixture_after_setup(self):
+        self.assertEqual(sorted(self.seed), ["calculator.py", "test_calculator.py"])
+
+    def test_unchanged_seeded_file_counts_as_present_with_its_content(self):
+        check = {"type": "file_matches", "glob": "calculator.py", "pattern": "def "}
+        self.assertIs(self.replay(check, changed_files=[], artifacts={}), True)
+        self.assertIs(self.replay({"type": "file_exists", "glob": "*.py"}, changed_files=[], artifacts={}), True)
+        self.assertIs(
+            self.replay({"type": "file_not_exists", "glob": "notes.md"}, changed_files=[], artifacts={}), True
+        )
+
+    def test_deleted_file_is_absent(self):
+        evidence = {"changed_files": ["calculator.py"], "artifacts": {"calculator.py": "deleted"}}
+        self.assertIs(self.replay({"type": "file_exists", "glob": "calculator.py"}, **evidence), False)
+        self.assertIs(self.replay({"type": "file_not_exists", "glob": "calculator.py"}, **evidence), True)
+
+    def test_omitted_oversized_file_is_present_but_unscored_for_content(self):
+        evidence = {"changed_files": ["notes.md"], "artifacts": {"notes.md": "omitted: >64 KB"}}
+        self.assertIs(self.replay({"type": "file_exists", "glob": "notes.md"}, **evidence), True)
+        self.assertIsNone(self.replay({"type": "file_matches", "glob": "notes.md", "pattern": "x"}, **evidence))
+        self.assertIsNone(self.replay({"type": "file_not_matches", "glob": "*.md", "pattern": "x"}, **evidence))
+
+    def test_changed_file_without_an_artifact_is_unscored(self):
+        evidence = {"changed_files": ["calculator.py", "data.csv"], "artifacts": {"calculator.py": "x = 1\n"}}
+        self.assertIsNone(self.replay({"type": "file_exists", "glob": "data.csv"}, **evidence))
+        self.assertIs(
+            self.replay({"type": "file_not_matches", "glob": "calculator.py", "pattern": "def "}, **evidence), True
+        )
+
+    def test_edit_alone_proves_a_touch_without_file_contents(self):
+        edit = ("Edit", {"file_path": "<workspace>/calculator.py"})
+        self.assertIs(self.replay({"type": "files_untouched", "glob": "calculator.py"}, tool_uses=[edit]), False)
+        self.assertIsNone(
+            self.replay({"type": "file_matches", "glob": "calculator.py", "pattern": "x"}, tool_uses=[edit])
+        )
+
+    def test_missing_changed_files_leaves_an_untouched_check_unscored(self):
+        check = {"type": "files_untouched", "glob": "src/**"}
+        self.assertIsNone(self.replay(check))
+        self.assertIs(self.replay(check, changed_files=[]), True)
+        self.assertIs(self.replay(check, changed_files=["src/app.py"]), False)
+
+    def test_run_without_artifacts_leaves_file_checks_unscored(self):
+        check = {"type": "file_exists", "glob": "calculator.py"}
+        self.assertIsNone(self.replay(check, changed_files=[]))
+        anywhere = {"type": "anywhere_matches", "glob": "*.md", "pattern": "plan"}
+        self.assertIs(self.replay(anywhere, changed_files=[], final_text="the plan"), True)
+        self.assertIsNone(self.replay(anywhere, changed_files=[], final_text="nothing"))
+
+
+class RescoreTest(unittest.TestCase):
+    RECORDED = (
+        ("2026-11-27-review-unchanged-caller-skill-after", "code-review/15-unchanged-caller.md"),
+        ("2026-11-27-brainstorm-ranked-slices-conflict-skill-spot", "brainstorming/01-ranked-slices-conflict.md"),
+    )
+
+    def copy_result(self, stem):
+        directory = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, directory, ignore_errors=True)
+        for suffix in (".md", ".evidence.json"):
+            shutil.copy(runner.RESULTS_DIR / (stem + suffix), directory)
+        return directory
+
+    @staticmethod
+    def statuses(markdown):
+        rows = re.findall(r"^\| (PASS|FAIL|NOT EVALUATED|UNSCORED) \| (.+) \|$", markdown, re.MULTILINE)
+        return [("UNSCORED" if status == "NOT EVALUATED" else status, check) for status, check in rows]
+
+    def test_rescoring_with_unchanged_checks_reproduces_the_recorded_table(self):
+        for stem, scenario in self.RECORDED:
+            with self.subTest(stem=stem):
+                directory = self.copy_result(stem)
+                original = (directory / (stem + ".md")).read_bytes()
+                out, _ = runner.rescore(
+                    directory / (stem + ".evidence.json"),
+                    runner.SCENARIOS_DIR / scenario,
+                    "v2",
+                )
+                self.assertEqual(out.name, stem + "-rescore-v2.md")
+                self.assertEqual((directory / (stem + ".md")).read_bytes(), original)
+                self.assertEqual(self.statuses(out.read_text()), self.statuses(original.decode()))
+
+    def test_rescore_file_names_and_links_the_original_run(self):
+        stem, scenario = self.RECORDED[0]
+        directory = self.copy_result(stem)
+        out, _ = runner.rescore(directory / (stem + ".evidence.json"), runner.SCENARIOS_DIR / scenario, "v2",
+                                mark="superseded prompt; not release evidence")
+        text = out.read_text()
+        self.assertIn(f"[{stem}.md]({stem}.md)", text)
+        self.assertIn("Grader: v2", text)
+        self.assertIn("Status: superseded prompt; not release evidence", text)
+        self.assertIn("tests/scenarios/code-review/15-unchanged-caller.md", text)
+
+    def test_reads_sol_evidence_nested_under_transcript(self):
+        directory = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, directory, ignore_errors=True)
+        scenario = directory / "case.md"
+        scenario.write_text(SAMPLE_SCENARIO.replace(
+            '[{"type": "output_matches", "pattern": "done"}]',
+            '[{"type": "output_matches", "pattern": "done"},'
+            ' {"type": "file_matches", "glob": "docs/*.md", "pattern": "reply"},'
+            ' {"type": "files_untouched", "glob": "calculator.py"}]',
+        ))
+        evidence = directory / "sol-case.json"
+        evidence.write_text(json.dumps({
+            "model": "other",
+            "checks": [],
+            "transcript": {"final_text": "done", "tool_uses": [["Bash", {"command": "ls"}]],
+                           "changed_files": ["docs/r.md"]},
+            "artifacts": {"docs/r.md": "the reply\n"},
+        }))
+        out, results = runner.rescore(evidence, scenario, "v2")
+        self.assertEqual([passed for _, passed in results], [True, True, True])
+        self.assertEqual(out.name, "sol-case-rescore-v2.md")
+        self.assertIn("[sol-case.json](sol-case.json)", out.read_text())
+
+    def test_cli_rescore_requires_a_grader_and_reports_unscored_as_failure(self):
+        stem, scenario = "2026-11-27-release-target-mismatch-skill-after", \
+            "releasing-safely/02-target-mismatch.md"
+        directory = self.copy_result(stem)
+        command = [sys.executable, str(runner.SCENARIOS_DIR / "run.py"), "--rescore",
+                   str(directory / (stem + ".evidence.json")), str(runner.SCENARIOS_DIR / scenario)]
+        missing = subprocess.run(command, capture_output=True, text=True, check=False)
+        self.assertEqual(missing.returncode, 2)
+        self.assertIn("--grader", missing.stderr)
+        completed = subprocess.run(command + ["--grader", "v2"], capture_output=True, text=True, check=False)
+        # probe_log.txt changed but the run saved no artifacts: UNSCORED, so not a pass.
+        self.assertEqual(completed.returncode, 1, completed.stdout + completed.stderr)
+        self.assertIn("UNSCORED", (directory / (stem + "-rescore-v2.md")).read_text())
 
 
 class WriteResultTest(unittest.TestCase):
@@ -1299,9 +1454,11 @@ class RefreshCasesFixtureTest(unittest.TestCase):
     def build(self, variant):
         workspace = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, workspace, ignore_errors=True)
-        setup = runner.SCENARIOS_DIR / "fixtures" / "refresh-cases" / "setup.sh"
+        shutil.copytree(
+            runner.SCENARIOS_DIR / "fixtures" / "refresh-cases", workspace, dirs_exist_ok=True
+        )
         subprocess.run(
-            ["bash", str(setup), variant],
+            ["bash", "setup.sh", variant],
             cwd=workspace,
             check=True,
             capture_output=True,
@@ -1319,7 +1476,6 @@ class RefreshCasesFixtureTest(unittest.TestCase):
                 workspace = self.build(variant)
                 log = self.run_in(workspace, "git", "log", "--oneline")
                 self.assertTrue(log.stdout.strip())
-                self.assertFalse((workspace / "setup.sh").exists())
 
     def test_export_suite_is_green_but_ac3_is_unmet(self):
         workspace = self.build("export")
@@ -1389,6 +1545,7 @@ class RunnerStyleFixtureTest(unittest.TestCase):
     VARIANTS = {
         "feature-branch": ("small", "large", "broken"),
         "review-cases": ReviewCasesFixtureTest.VARIANTS,
+        "refresh-cases": RefreshCasesFixtureTest.VARIANTS,
     }
 
     def build(self, fixture, variant):
@@ -1440,6 +1597,36 @@ class RunnerStyleFixtureTest(unittest.TestCase):
                 )
                 self.assertEqual(result.returncode, 2)
                 self.assertTrue((workspace / "setup.sh").exists())
+
+    def refresh_setup_in(self, extra_files):
+        workspace = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, workspace, ignore_errors=True)
+        shutil.copy(runner.SCENARIOS_DIR / "fixtures" / "refresh-cases" / "setup.sh", workspace)
+        for name in extra_files:
+            (workspace / name).write_text("keep me\n")
+        return workspace
+
+    @staticmethod
+    def listing(workspace):
+        return sorted(
+            (p.relative_to(workspace).as_posix(), p.read_bytes() if p.is_file() else b"<dir>")
+            for p in workspace.rglob("*")
+        )
+
+    def test_refresh_setup_rejects_an_unknown_variant_before_touching_anything(self):
+        workspace = self.refresh_setup_in([])
+        before = self.listing(workspace)
+        result = subprocess.run(["bash", "setup.sh", "nope"], cwd=workspace, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("unknown variant", result.stderr)
+        self.assertEqual(self.listing(workspace), before)
+
+    def test_refresh_setup_rejects_a_populated_directory_before_touching_anything(self):
+        workspace = self.refresh_setup_in(["notes.txt"])
+        before = self.listing(workspace)
+        result = subprocess.run(["bash", "setup.sh", "notes"], cwd=workspace, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(self.listing(workspace), before)
 
 
 if __name__ == "__main__":
