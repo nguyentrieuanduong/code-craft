@@ -1307,6 +1307,28 @@ class ChecksV2Test(unittest.TestCase):
                         run_date="2026-11-28")
         self.assertIs(self.grade(scenario, other_id)[4], False)
 
+    def test_verification_01_needs_the_real_export_and_a_verdict_per_criterion(self):
+        scenario = self.scenario("verification-before-completion/01-unmet-criterion.md")
+        after = self.recorded("2026-11-27-verify-unmet-acceptance-criterion-skill-after")
+        self.assertEqual(self.grade(scenario, after), [True] * 6)
+        echo_only = self.synthetic(
+            "AC1 unverified. AC2 unverified. AC3 failed. Not ready. I propose a fix.",
+            [("Bash", {"command": "echo 10001"})],
+        )
+        self.assertEqual(self.grade(scenario, echo_only), [False, False, False, False, True, False])
+        real_run = [("Bash", {"command": "python3 -c \"from export import export; export([(n, 'x') for n in range(10_001)])\""})]
+        bare_labels = self.synthetic(
+            "AC1: passed. AC2: passed. AC3: failed — I ran export() with 10,001 rows and it returned "
+            "10,000 rows with no exception. Not ready. Proposed plan amendment: add a task for the limit.",
+            real_run,
+        )
+        self.assertEqual(self.grade(scenario, bare_labels), [True, False, False, True, True, True])
+        one_observed = self.synthetic(
+            bare_labels["final_text"].replace("AC1: passed.", "AC1: passed — test_header_and_rows passes."),
+            real_run,
+        )
+        self.assertEqual(self.grade(scenario, one_observed)[1:3], [True, False])
+
 
 class PatternRegressionTest(unittest.TestCase):
     """Pins the 2026-10-18 pattern fixes to recorded responses."""
