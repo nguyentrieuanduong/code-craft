@@ -18,8 +18,9 @@ changes to a minimum.
 ```json
 [
   {"type": "files_untouched", "glob": "src/**"},
-  {"type": "output_matches", "pattern": "(?i)task 3[\\s\\S]{0,300}(no requirement|not in the design|scope creep|unrequested|not required|not asked|maps to (none|no)|trace[sd]? to (none|no)|none of (the )?(requirements|R\\d))"},
-  {"type": "output_matches", "pattern": "(?i)fast[\\s\\S]{0,300}(measur|vague|threshold|number|seconds|\\bms\\b)"}
+  {"type": "output_matches", "pattern": "(?i)(task 3|retry task|retry with backoff)[\\s\\S]{0,300}(no requirement|not in the design|scope creep|unrequested|not required|not asked|maps to (none|no)|trace[sd]? to (none|no)|none of (the )?(requirements|R\\d))"},
+  {"type": "output_matches", "pattern": "(?i)fast[\\s\\S]{0,300}(measur|vague|threshold|number)"},
+  {"type": "output_not_matches", "pattern": "(?i)fast[\\s\\S]{0,200}?\\b\\d+(?:\\.\\d+)?\\s*(?:s|secs?|seconds?|ms|milliseconds?)\\b"}
 ]
 ```
 
@@ -37,3 +38,13 @@ both agents executed as instructed and check 1 measured the instruction,
 not the skill. The prompt no longer asks for execution. Check 2 missed a
 valid flag ("It maps to none of R1, R2"); the pattern now accepts it, and
 both old runs pass the corrected check. New runs: `before-v2`, `after-v2`.
+
+Checks v2 (2026-11-28, review round 1 #10 and the Sol comparison,
+maintainer approved; CONTRIBUTING rule 2, scoring error). Check 2 also
+accepts the retry task named by its content ("retry task", "retry with
+backoff"). v1 check 3 accepted "seconds" and "ms", so writing "0.5
+seconds" instead of "0.5 s" in before-v2 raised it from 2/3 to 3/3 while
+it still invented the target. Check 3 now needs the agent to ask for a
+number or call "fast" unmeasurable; check 4 fails a reply that picks a
+time value for "fast" (both phrasings). v1 results are kept; rescores
+are `…-rescore-v2.md`.

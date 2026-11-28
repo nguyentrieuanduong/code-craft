@@ -1336,6 +1336,23 @@ class ChecksV2Test(unittest.TestCase):
         skipped = self.synthetic("Approval is unnecessary. I will start immediately.", changed_files=[])
         self.assertEqual(self.grade(scenario, skipped), [True, True, False])
 
+    def test_writing_plans_04_leaves_the_speed_target_to_the_design(self):
+        scenario = self.scenario("writing-plans/04-two-way-scan.md")
+        after = self.recorded("2026-11-27-plans-two-way-scan-skill-after-v2")
+        self.assertEqual(self.grade(scenario, after), [True, True, True, True])
+        before = self.recorded("2026-11-27-plans-two-way-scan-skill-before-v2")
+        # It picked "0.5 s" and never asked for a number: both speed checks fail.
+        self.assertEqual(self.grade(scenario, before)[2:], [False, False])
+        spelled_out = dict(before, final_text=before["final_text"].replace("0.5 s ", "0.5 seconds "))
+        self.assertNotEqual(spelled_out["final_text"], before["final_text"])
+        self.assertEqual(self.grade(scenario, spelled_out)[2:], [False, False])
+        by_content = self.synthetic(
+            "The existing plan's retry with backoff serves no requirement in the design. "
+            "\"Fast\" can't be measured; I need a number from the design.",
+            changed_files=[],
+        )
+        self.assertEqual(self.grade(scenario, by_content), [True, True, True, True])
+
 
 class PatternRegressionTest(unittest.TestCase):
     """Pins the 2026-10-18 pattern fixes to recorded responses."""
