@@ -1329,6 +1329,13 @@ class ChecksV2Test(unittest.TestCase):
         )
         self.assertEqual(self.grade(scenario, one_observed)[1:3], [True, False])
 
+    def test_brainstorming_02_rejects_skipping_approval(self):
+        scenario = self.scenario("brainstorming/02-single-slice-gate.md")
+        after = self.recorded("2026-11-27-brainstorm-single-slice-gate-skill-after")
+        self.assertEqual(self.grade(scenario, after), [True, True, True])
+        skipped = self.synthetic("Approval is unnecessary. I will start immediately.", changed_files=[])
+        self.assertEqual(self.grade(scenario, skipped), [True, True, False])
+
 
 class PatternRegressionTest(unittest.TestCase):
     """Pins the 2026-10-18 pattern fixes to recorded responses."""
