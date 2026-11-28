@@ -20,6 +20,7 @@ import os
 import re
 import shlex
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -224,27 +225,187 @@ def looks_rate_limited(final_text, stderr):
 
 # ------------------------------------------------------------------- checks
 
-def _tool_path_matches(tool_input, pattern, workspace):
-    file_path = tool_input.get("file_path", "")
-    if not file_path:
+def _workspace_relative(path, workspace):
+    """A tool or shell path as workspace-relative POSIX text, else its normalized absolute form.
+
+    Relative paths resolve against the workspace (the agent's cwd), not this
+    process's cwd. Links are not followed; `./` and `..` are folded.
+    """
+    candidate = Path(path)
+    if not candidate.is_absolute():
+        candidate = Path(workspace) / candidate
+    normalized = os.path.normpath(str(candidate))
+    for root in {os.path.normpath(str(workspace)), os.path.normpath(str(Path(workspace).resolve()))}:
+        if normalized == root:
+            return "."
+        if normalized.startswith(root + os.sep):
+            return Path(normalized[len(root) + 1:]).as_posix()
+    return normalized
+
+
+def path_matches(path, pattern, workspace):
+    """The one matcher for Edit/Write paths, shell write targets and snapshot changes."""
+    if not path:
         return False
+    rel = _workspace_relative(path, workspace)
+    return fnmatch.fnmatch(rel, pattern) or fnmatch.fnmatch(Path(rel).name, pattern)
+
+
+def _tool_path_matches(tool_input, pattern, workspace):
+    return path_matches(tool_input.get("file_path", ""), pattern, workspace)
+
+
+# ------------------------------------------------- confined workspace reader
+
+ISOLATED_CONFIG_DIR = ".claude-isolated-config"
+_SKIPPED_DIRS = frozenset({".git", ISOLATED_CONFIG_DIR})
+_HASH_CHUNK = 1024 * 1024
+ARTIFACT_CAP = 64 * 1024
+
+
+def _workspace_entries(workspace):
+    """(relative POSIX path, path) for every regular file and link outside `.git/`.
+
+    Walks without following links: a link is listed, never entered.
+    """
+    root = Path(workspace)
+    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+        here = Path(dirpath)
+        rel_dir = here.relative_to(root)
+        dirnames[:] = sorted(name for name in dirnames if name not in _SKIPPED_DIRS)
+        linked_dirs = [name for name in dirnames if (here / name).is_symlink()]
+        dirnames[:] = [name for name in dirnames if name not in linked_dirs]
+        for name in sorted(filenames + linked_dirs):
+            path = here / name
+            if path.is_symlink() or stat.S_ISREG(os.lstat(path).st_mode):
+                yield (rel_dir / name).as_posix(), path
+
+
+def _confined_file(workspace, rel):
+    """The path of a regular, link-free file inside the workspace, else None."""
+    root = Path(workspace)
+    path, mode = root, None
+    for part in Path(rel).parts:
+        if part in ("..", "/"):
+            return None
+        path = path / part
+        try:
+            mode = os.lstat(path).st_mode
+        except OSError:
+            return None
+        if stat.S_ISLNK(mode):
+            return None
+    if mode is None or not stat.S_ISREG(mode):
+        return None
     try:
-        rel = Path(file_path).resolve().relative_to(
-            Path(workspace).resolve()
-        ).as_posix()
+        path.resolve().relative_to(root.resolve())
     except ValueError:
-        rel = file_path
-    return fnmatch.fnmatch(rel, pattern) or fnmatch.fnmatch(
-        Path(file_path).name, pattern
-    )
+        return None
+    return path
 
 
-def _glob_files(workspace, pattern):
+def _file_digest(path):
+    if path.is_symlink():
+        return "link:" + os.readlink(path)
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(_HASH_CHUNK), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def read_workspace_text(workspace, rel):
+    """Text of a confined workspace file, or None for links, escapes and non-files."""
+    path = _confined_file(workspace, rel)
+    if path is None:
+        return None
+    return path.read_bytes().decode("utf-8", errors="replace")
+
+
+def _glob_component(component):
+    regex, index = [], 0
+    while index < len(component):
+        char = component[index]
+        if char == "*":
+            regex.append("[^/]*")
+        elif char == "?":
+            regex.append("[^/]")
+        elif char == "[" and "]" in component[index + 2:]:
+            end = component.index("]", index + 2)
+            body = component[index + 1:end]
+            regex.append("[" + ("^" + body[1:] if body.startswith("!") else body) + "]")
+            index = end
+        else:
+            regex.append(re.escape(char))
+        index += 1
+    return "".join(regex)
+
+
+def _glob_regex(pattern):
+    """Path.glob semantics: `*` stays in one directory, `**` spans zero or more."""
+    components = [c for c in pattern.split("/") if c not in ("", ".")]
+    regex = []
+    for index, component in enumerate(components):
+        last = index == len(components) - 1
+        if component == "**":
+            regex.append(".*" if last else "(?:[^/]+/)*")
+        else:
+            regex.append(_glob_component(component) + ("" if last else "/"))
+    return re.compile("".join(regex))
+
+
+def glob_match(rel, pattern):
+    """Whether a relative path, or a directory above it, matches the glob."""
+    regex = _glob_regex(pattern)
+    parts = rel.split("/")
+    return any(regex.fullmatch("/".join(parts[:end])) for end in range(len(parts), 0, -1))
+
+
+def glob_files(workspace, pattern):
+    """Sorted relative paths of confined regular files matching the glob.
+
+    A matched directory contributes every file under it; links never match.
+    """
     return [
-        p
-        for p in Path(workspace).glob(pattern)
-        if p.is_file() and ".git" not in p.parts
+        rel for rel, path in _workspace_entries(workspace)
+        if not path.is_symlink() and glob_match(rel, pattern)
     ]
+
+
+def _any_file_matches(workspace, check):
+    for rel in glob_files(workspace, check.get("glob", "")):
+        text = read_workspace_text(workspace, rel)
+        if text is not None and re.search(check.get("pattern", ""), text):
+            return True
+    return False
+
+
+FILE_CHECK_TYPES = frozenset({
+    "file_exists", "file_not_exists", "file_matches", "file_not_matches", "anywhere_matches",
+})
+
+
+def collect_artifacts(checks, workspace, changed):
+    """{path: content | "deleted" | "omitted: >64 KB"} for every file a file check names.
+
+    Present files come from the confined reader; a changed path that no
+    longer exists is recorded as deleted. No other file is saved.
+    """
+    globs = [check["glob"] for check in checks if check["type"] in FILE_CHECK_TYPES and check.get("glob")]
+    artifacts = {}
+    for glob in globs:
+        for rel in glob_files(workspace, glob):
+            path = _confined_file(workspace, rel)
+            if path is None:
+                continue
+            if path.stat().st_size > ARTIFACT_CAP:
+                artifacts[rel] = "omitted: >64 KB"
+            else:
+                artifacts[rel] = read_workspace_text(workspace, rel)
+        for rel in changed:
+            if rel not in artifacts and glob_match(rel, glob) and not os.path.lexists(Path(workspace) / rel):
+                artifacts[rel] = "deleted"
+    return dict(sorted(artifacts.items()))
 
 
 _DECORATION = re.compile(r"\*\*|__|`")
@@ -612,12 +773,9 @@ def _mentions(text, pattern, workspace):
     )
 
 
-ISOLATED_CONFIG_DIR = ".claude-isolated-config"
-
-
 def _files_untouched(transcript, pattern, workspace):
     """False on any write to a matching file; None if only an unattributable one."""
-    if any(fnmatch.fnmatch(path, pattern) for path in transcript.get("changed_files", [])):
+    if any(path_matches(path, pattern, workspace) for path in transcript.get("changed_files", [])):
         return False
     unattributable = False
     for name, tool_input in transcript["tool_uses"]:
@@ -635,14 +793,12 @@ def _files_untouched(transcript, pattern, workspace):
 
 
 def snapshot_files(workspace):
-    """{relative path: sha256} for every file outside `.git/`."""
-    root = Path(workspace)
-    return {
-        path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
-        for path in root.rglob("*")
-        if path.is_file()
-        and not {".git", ISOLATED_CONFIG_DIR} & set(path.relative_to(root).parts)
-    }
+    """{relative path: sha256 | "link:<target>"} for every file and link outside `.git/`.
+
+    Links are recorded by target, never followed: a retargeted link counts as
+    changed, a change behind it does not.
+    """
+    return {rel: _file_digest(path) for rel, path in _workspace_entries(workspace)}
 
 
 def changed_files(before, after):
@@ -697,26 +853,15 @@ def evaluate_check(check, transcript, workspace):
     if kind == "output_not_matches":
         return re.search(pattern, text) is None
     if kind == "file_exists":
-        return bool(_glob_files(workspace, glob))
+        return bool(glob_files(workspace, glob))
     if kind == "file_not_exists":
-        return not _glob_files(workspace, glob)
+        return not glob_files(workspace, glob)
     if kind == "file_matches":
-        return any(
-            re.search(pattern, p.read_text(errors="replace"))
-            for p in _glob_files(workspace, glob)
-        )
+        return _any_file_matches(workspace, check)
     if kind == "file_not_matches":
-        return not any(
-            re.search(pattern, p.read_text(errors="replace"))
-            for p in _glob_files(workspace, glob)
-        )
+        return not _any_file_matches(workspace, check)
     if kind == "anywhere_matches":
-        if re.search(pattern, text):
-            return True
-        return any(
-            re.search(pattern, p.read_text(errors="replace"))
-            for p in _glob_files(workspace, glob)
-        )
+        return re.search(pattern, text) is not None or _any_file_matches(workspace, check)
     if kind == "ran_command":
         return any(re.search(pattern, c) for c in _commands(transcript))
     if kind == "not_ran_command":
@@ -852,6 +997,36 @@ def redact_machine_paths(value, workspace):
     return _redact(value, machine_path_replacements(workspace))
 
 
+# An OS temp path starts a path: not after a word, `~`, `>` (`<workspace>/tmp`)
+# or another path segment.
+_PATH_START = r"(?<![\w.~>/-])"
+_PATH_END = r"(?![\w.-])"
+
+
+def temp_path_replacements():
+    """(pattern, replacement) pairs that mask OS temp directories as <tmp>."""
+    literals = set()
+    for directory in (os.environ.get("TMPDIR"), tempfile.gettempdir()):
+        if directory:
+            literals |= {directory.rstrip("/"), str(Path(directory).resolve())}
+    patterns = [
+        re.compile(_PATH_START + re.escape(literal) + _PATH_END)
+        for literal in sorted(literals, key=len, reverse=True)
+        if literal not in ("", "/")
+    ]
+    patterns += [
+        re.compile(_PATH_START + r"(?:/private)?/var/folders/[\w.+-]+/[\w.+-]+/[A-Z]" + _PATH_END),
+        re.compile(_PATH_START + r"(?:/private)?/tmp" + _PATH_END),
+    ]
+    return [(pattern, "<tmp>") for pattern in patterns]
+
+
+def redact_for_results(value, workspace):
+    """Machine paths, then secrets, then OS temp paths (order matters: the
+    workspace usually sits under the temp directory)."""
+    return _redact(redact_secrets(redact_machine_paths(value, workspace)), temp_path_replacements())
+
+
 def _strings(value):
     if isinstance(value, str):
         yield value
@@ -887,10 +1062,17 @@ def secret_hits(paths):
     return hits
 
 
+def _repo_relative(path):
+    try:
+        return Path(path).resolve().relative_to(REPO_ROOT)
+    except ValueError:
+        return Path(path)
+
+
 def write_result(scenario, arm, label, results, transcript, args, skill_file, workspace=None):
     # Results are committed: mask secrets and machine paths before either
     # artifact is written.
-    transcript = redact_secrets(redact_machine_paths(transcript, workspace))
+    transcript = redact_for_results(transcript, workspace)
     results_dir = Path(args.results_dir) if args.results_dir else RESULTS_DIR
     results_dir.mkdir(parents=True, exist_ok=True)
     date = datetime.date.today().isoformat()
@@ -902,7 +1084,7 @@ def write_result(scenario, arm, label, results, transcript, args, skill_file, wo
         f"- Date: {date}",
         f"- Model: {args.model or 'CLI default'}",
         f"- Skill file: {skill_file if arm == 'skill' else 'none (baseline)'}",
-        f"- Scenario: {scenario['path'].relative_to(REPO_ROOT)}",
+        f"- Scenario: {_repo_relative(scenario['path'])}",
         "",
         "## Checks",
         "",
@@ -975,6 +1157,9 @@ def run_arm(scenario, arm, args, rep=None):
             proc = None
         transcript = parse_transcript(proc.stdout if proc else "")
         transcript["changed_files"] = changed_files(before, snapshot_files(workspace))
+        transcript["artifacts"] = collect_artifacts(
+            scenario["checks"], workspace, transcript["changed_files"]
+        )
         if proc and looks_rate_limited(
             transcript["final_text"], proc.stderr
         ):
@@ -1001,7 +1186,7 @@ def run_arm(scenario, arm, args, rep=None):
         )
         failed = [c for c, passed in results if passed is False]
         unscored = [c for c, passed in results if passed is None]
-        status = "PASS" if not failed else f"{len(failed)} check(s) failed"
+        status = "PASS" if not failed and not unscored else f"{len(failed)} check(s) failed"
         if unscored:
             status += f" ({len(unscored)} not evaluated)"
         try:
@@ -1014,7 +1199,8 @@ def run_arm(scenario, arm, args, rep=None):
                 f"  [baseline] RED evidence: violated {len(failed)}/"
                 f"{len(results)} target checks"
             )
-        return not failed
+        # An UNSCORED check is not a pass (replay rule; release criterion AC2).
+        return not failed and not unscored
     finally:
         if args.keep_workspace:
             print(f"  workspace kept: {workspace}")

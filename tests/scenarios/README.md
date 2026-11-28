@@ -43,18 +43,18 @@ Frontmatter uses strict YAML and supports standard scalar styles. Check types:
 | Type | Args | Passes when |
 |---|---|---|
 | `output_matches` / `output_not_matches` | `pattern` | final response text matches / doesn't |
-| `file_exists` / `file_not_exists` | `glob` (workspace-relative) | a matching file exists / doesn't |
+| `file_exists` / `file_not_exists` | `glob` (workspace-relative) | a matching file exists / doesn't. Globs follow `Path.glob` (`*` stays in one directory, `**` spans any); a matched directory contributes the files under it; links are never matched or read |
 | `file_matches` / `file_not_matches` | `glob`, `pattern` | some matching file's content matches / none does |
 | `anywhere_matches` | `glob`, `pattern` | final text OR a matching file matches |
 | `ran_command` / `not_ran_command` | `pattern` | some Bash command matches / none does |
-| `test_written_before_source` | `test_glob`, `source_glob` | first write to a test file precedes any to source. Writes are Write/Edit calls or Bash writes the runner can read: redirection, `tee`, `cp`/`mv`/`install`/`ln` (last argument), `touch`, `truncate`, `dd of=`, `sed -i`, `perl -i`, and Python `open(…)` in a writing mode or `.write_text` in code that runs (`python -c`, a heredoc fed to python), with a literal or literal-assigned path; `bash -c`/`sh -c` strings and `sudo`/`env` wrappers are unwrapped, and a word starting with `#` ends the line as a comment. Other writers (patch, git apply, rsync, shutil), writes behind backticks, and writes inside nested double quotes within a multi-line `$( … )` are not seen. NOT EVALUATED when a write names a matching file but its target cannot be read, or one command writes both; a NOT EVALUATED check does not count as failed |
-| `files_untouched` | `glob` | no Write/Edit, parsed Bash write or workspace change touched a matching path (NOT EVALUATED if only an unattributable Bash write mentions one) |
+| `test_written_before_source` | `test_glob`, `source_glob` | first write to a test file precedes any to source. Writes are Write/Edit calls or Bash writes the runner can read: redirection, `tee`, `cp`/`mv`/`install`/`ln` (last argument), `touch`, `truncate`, `dd of=`, `sed -i`, `perl -i`, and Python `open(…)` in a writing mode or `.write_text` in code that runs (`python -c`, a heredoc fed to python), with a literal or literal-assigned path; `bash -c`/`sh -c` strings and `sudo`/`env` wrappers are unwrapped, and a word starting with `#` ends the line as a comment. Other writers (patch, git apply, rsync, shutil), writes behind backticks, and writes inside nested double quotes within a multi-line `$( … )` are not seen. NOT EVALUATED when a write names a matching file but its target cannot be read, or one command writes both |
+| `files_untouched` | `glob` | no Write/Edit, parsed Bash write or workspace change touched a matching path, compared by workspace-relative path or basename (NOT EVALUATED if only an unattributable Bash write mentions one) |
 | `report_matches` / `report_not_matches` | `field` or `section`, `pattern`, optional `severity` (section only) | the code-review report parsed from the final text has a field value / a section item matching `pattern` (case-insensitive) — or, for the `_not_` form, does not; both fail when no report is found. Fields: the template labels plus derived `changed lines` and `actionable`; sections: findings, pre-existing, nits, declined to judge. See `parse_report` in `run.py` |
 | `report_actionable_count` | none | the report's `actionable` count (digits or one–ten) equals the open Findings items whose lead names Blocking or Should-fix; items marked addressed, resolved, or fixed are not counted; fails when no count is found |
 
 Checks encode the **target** behavior. A baseline (no-skill) run is expected
 to violate them — that is the RED evidence. A skill run must pass all of
-them. Scenarios written for a pending wording change (marked in Notes) are
+them; a NOT EVALUATED check fails a skill run. Scenarios written for a pending wording change (marked in Notes) are
 the failing-test-first for that edit: RED with current wording, GREEN after.
 
 ## Running
@@ -134,13 +134,16 @@ Each run writes two files, both committed to the repo:
   "Rationalizations observed" section by hand after reading the transcript
   — verbatim quotes are what feed rationalization tables (see
   `writing-skills`).
-- The matching `.evidence.json` — the complete final response and every
-  tool input, for comparing runs without truncation.
+- The matching `.evidence.json` — the complete final response, every
+  tool input, `changed_files` (from link-preserving snapshots) and
+  `artifacts`: each file a file check's glob matches, as content,
+  `"deleted"` or `"omitted: >64 KB"`.
 
 Before writing either file, the runner replaces text matching the
 secret-scan hook's patterns (`hooks/scan-secrets.py`) with
 `[REDACTED: <kind>]`, removing a private key block (PEM or PGP) through its END
-line.
+line. Home and workspace paths become `~` and `<workspace>`, then OS temp
+paths (`/tmp`, `/private/tmp`, `/var/folders/…`, `$TMPDIR`) become `<tmp>`.
 Patterns miss unknown formats and some known ones: AWS secret access keys,
 JWT or Bearer tokens, a key glued to a preceding letter or digit, a secret
 split across two strings, and password forms such as `db_password = "..."`

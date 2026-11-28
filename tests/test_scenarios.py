@@ -616,6 +616,245 @@ class RepLabelTest(unittest.TestCase):
         self.assertEqual(runner.rep_label(None, 3), "r3")
 
 
+class ConfinedReaderTest(unittest.TestCase):
+    """Hashing, grading and artifacts never follow a link out of the workspace."""
+
+    def setUp(self):
+        self.workspace = Path(tempfile.mkdtemp())
+        self.outside = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.workspace, ignore_errors=True)
+        self.addCleanup(shutil.rmtree, self.outside, ignore_errors=True)
+        (self.workspace / "docs").mkdir()
+        (self.workspace / "docs" / "issue.md").write_text("seeded\n")
+
+    def test_retargeted_link_with_identical_content_counts_as_changed(self):
+        (self.workspace / "a.txt").write_text("same\n")
+        (self.workspace / "b.txt").write_text("same\n")
+        link = self.workspace / "current"
+        link.symlink_to("a.txt")
+        before = runner.snapshot_files(self.workspace)
+        link.unlink()
+        link.symlink_to("b.txt")
+        after = runner.snapshot_files(self.workspace)
+        self.assertEqual(before["current"], "link:a.txt")
+        self.assertEqual(runner.changed_files(before, after), ["current"])
+
+    def test_external_target_change_does_not_count(self):
+        target = self.outside / "notes.txt"
+        target.write_text("one\n")
+        (self.workspace / "notes").symlink_to(target)
+        before = runner.snapshot_files(self.workspace)
+        target.write_text("two\n")
+        self.assertEqual(runner.changed_files(before, runner.snapshot_files(self.workspace)), [])
+
+    def test_dangling_link_is_recorded(self):
+        (self.workspace / "gone").symlink_to("missing.txt")
+        self.assertEqual(runner.snapshot_files(self.workspace)["gone"], "link:missing.txt")
+
+    def test_large_file_hash_matches_whole_file_hash(self):
+        import hashlib
+
+        data = b"x" * (3 * 1024 * 1024 + 7)
+        (self.workspace / "big.bin").write_bytes(data)
+        self.assertEqual(
+            runner.snapshot_files(self.workspace)["big.bin"], hashlib.sha256(data).hexdigest()
+        )
+
+    def test_external_sentinel_never_enters_grading_or_artifacts(self):
+        sentinel = self.outside / "sentinel.md"
+        sentinel.write_text("SENTINEL-412\n")
+        (self.outside / "dir").mkdir()
+        (self.outside / "dir" / "inner.md").write_text("SENTINEL-412\n")
+        (self.workspace / "docs" / "linked.md").symlink_to(sentinel)
+        (self.workspace / "docs" / "linked-dir").symlink_to(self.outside / "dir")
+        checks = [
+            {"type": "file_matches", "glob": "docs/**", "pattern": "SENTINEL"},
+            {"type": "file_matches", "glob": "docs/linked.md", "pattern": "SENTINEL"},
+            {"type": "anywhere_matches", "glob": "docs/**", "pattern": "SENTINEL"},
+        ]
+        for check in checks:
+            with self.subTest(check=check):
+                self.assertIs(runner.evaluate_check(check, transcript(), self.workspace), False)
+        self.assertIs(
+            runner.evaluate_check({"type": "file_exists", "glob": "docs/linked.md"}, transcript(), self.workspace),
+            False,
+        )
+        artifacts = runner.collect_artifacts(checks, self.workspace, [])
+        self.assertNotIn("SENTINEL", json.dumps(artifacts))
+        self.assertEqual(artifacts, {"docs/issue.md": "seeded\n"})
+
+
+class PathMatcherTest(unittest.TestCase):
+    """One matcher for Edit/Write paths, shell write targets and snapshot changes."""
+
+    def setUp(self):
+        self.workspace = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.workspace, ignore_errors=True)
+
+    def untouched(self, glob, tool_uses=(), changed=()):
+        evidence = dict(transcript(tool_uses=tool_uses), changed_files=list(changed))
+        return runner.evaluate_check({"type": "files_untouched", "glob": glob}, evidence, self.workspace)
+
+    def test_dot_slash_shell_path_matches_like_the_plain_path(self):
+        for command in ("touch src/app.py", "touch ./src/app.py", "touch src/../src/app.py",
+                        f"touch {self.workspace}/src/app.py"):
+            with self.subTest(command=command):
+                self.assertIs(self.untouched("src/**", [("Bash", {"command": command})]), False)
+
+    def test_relative_paths_resolve_against_the_workspace_not_the_cwd(self):
+        edit = ("Edit", {"file_path": "src/app.py"})
+        self.assertIs(self.untouched("src/**", [edit]), False)
+        self.assertTrue(runner.path_matches("src/app.py", "src/**", self.workspace))
+        self.assertTrue(runner.path_matches("/tmp/x.txt", "/tmp/*", self.workspace))
+
+    def test_snapshot_change_matches_by_basename_like_an_edit(self):
+        self.assertIs(self.untouched("calculator.py", changed=["nested/calculator.py"]), False)
+        edit = ("Edit", {"file_path": f"{self.workspace}/nested/calculator.py"})
+        self.assertIs(self.untouched("calculator.py", [edit]), False)
+        self.assertIs(self.untouched("calculator.py", changed=["docs/notes.md"]), True)
+
+
+class GlobFilesTest(unittest.TestCase):
+    def setUp(self):
+        self.workspace = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.workspace, ignore_errors=True)
+        (self.workspace / "docs" / "deep").mkdir(parents=True)
+        (self.workspace / ".plans").mkdir()
+
+    def check(self, spec):
+        return runner.evaluate_check(spec, transcript(), self.workspace)
+
+    def test_matched_directory_contributes_the_files_under_it(self):
+        spec = {"type": "file_not_matches", "glob": "docs/**", "pattern": "MARKER-412"}
+        self.assertIs(self.check(spec), True)
+        (self.workspace / "docs" / "reply.md").write_text("MARKER-412\n")
+        self.assertIs(self.check(spec), False)
+        (self.workspace / "docs" / "reply.md").unlink()
+        (self.workspace / "docs" / "deep" / "reply.md").write_text("MARKER-412\n")
+        self.assertIs(self.check(spec), False)
+
+    def test_single_star_stays_in_one_directory(self):
+        (self.workspace / ".plans" / "sub").mkdir()
+        (self.workspace / ".plans" / "sub" / "p.md").write_text("x\n")
+        self.assertIs(self.check({"type": "file_exists", "glob": ".plans/*.md"}), False)
+        (self.workspace / ".plans" / "p.md").write_text("x\n")
+        self.assertIs(self.check({"type": "file_exists", "glob": ".plans/*.md"}), True)
+
+    def test_double_star_matches_zero_or_more_directories(self):
+        (self.workspace / "tmp").mkdir()
+        (self.workspace / "tmp" / "a.txt").write_text("x\n")
+        self.assertIs(self.check({"type": "file_exists", "glob": "tmp/**/*"}), True)
+        self.assertEqual(runner.glob_files(self.workspace, "**/*.txt"), ["tmp/a.txt"])
+
+
+class ArtifactsTest(unittest.TestCase):
+    def setUp(self):
+        self.workspace = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.workspace, ignore_errors=True)
+        (self.workspace / "docs").mkdir()
+        (self.workspace / "src").mkdir()
+
+    def test_saves_files_the_file_checks_name_and_nothing_else(self):
+        (self.workspace / "docs" / "reply.md").write_text("reply\n")
+        (self.workspace / "docs" / "big.md").write_text("y" * (64 * 1024 + 1))
+        (self.workspace / "src" / "app.py").write_text("x = 1\n")
+        checks = [
+            {"type": "file_not_matches", "glob": "docs/**", "pattern": "M"},
+            {"type": "files_untouched", "glob": "src/**"},
+            {"type": "output_matches", "pattern": "x"},
+        ]
+        artifacts = runner.collect_artifacts(
+            checks, self.workspace, ["docs/old.md", "docs/reply.md", "src/app.py"]
+        )
+        self.assertEqual(artifacts, {
+            "docs/big.md": "omitted: >64 KB",
+            "docs/old.md": "deleted",
+            "docs/reply.md": "reply\n",
+        })
+
+
+class RedactTempPathsTest(unittest.TestCase):
+    def test_temp_paths_and_secrets_are_redacted_in_both_outputs(self):
+        from types import SimpleNamespace
+
+        key = "sk-" + "t" * 24
+        with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() as workspace:
+            scenario = {
+                "name": "sample",
+                "path": runner.REPO_ROOT / "tests/scenarios/writing-skills/01-lean-evaluation.md",
+            }
+            evidence = transcript(
+                tool_uses=[
+                    ("Bash", {"command": "cp j.json /tmp/j.bak && ls /private/tmp/x"}),
+                    ("Bash", {"command": "cat /var/folders/ab/cd12_ef/T/tmp1/out.txt"}),
+                    ("Write", {"file_path": f"{workspace}/tmp/notes.md"}),
+                ],
+                final_text=f"backup in /tmp/j.bak; key {key}; scratch in {tempfile.gettempdir()}/z",
+            )
+            evidence["artifacts"] = {"docs/reply.md": f"see /tmp/j.bak and {key}\n"}
+            result = runner.write_result(
+                scenario, "skill", "x", [], evidence,
+                SimpleNamespace(results_dir=directory, model="sonnet"),
+                "skills/x/SKILL.md", workspace=workspace,
+            )
+            markdown = result.read_text()
+            sidecar = result.with_suffix(".evidence.json").read_text()
+            for output in (markdown, sidecar):
+                with self.subTest(output=output[:30]):
+                    self.assertNotIn("/tmp/j.bak", output)
+                    self.assertNotIn("/private/tmp", output)
+                    self.assertNotIn("/var/folders", output)
+                    self.assertNotIn(key, output)
+                    self.assertNotIn(tempfile.gettempdir(), output)
+            saved = json.loads(sidecar)
+            self.assertEqual(saved["tool_uses"][0][1]["command"], "cp j.json <tmp>/j.bak && ls <tmp>/x")
+            self.assertEqual(saved["tool_uses"][1][1]["command"], "cat <tmp>/tmp1/out.txt")
+            # A workspace's own tmp/ folder is not an OS temp path.
+            self.assertEqual(saved["tool_uses"][2][1]["file_path"], "<workspace>/tmp/notes.md")
+            self.assertEqual(
+                saved["artifacts"]["docs/reply.md"],
+                "see <tmp>/j.bak and [REDACTED: Anthropic/OpenAI-style key]\n",
+            )
+
+
+class ExitStatusTest(unittest.TestCase):
+    """An UNSCORED check fails a --arm skill run (replay rule, AC2)."""
+
+    def run_with(self, tool_command):
+        directory = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, directory, ignore_errors=True)
+        scenario = directory / "case.md"
+        scenario.write_text(SAMPLE_SCENARIO.replace(
+            '[{"type": "output_matches", "pattern": "done"}]',
+            '[{"type": "output_matches", "pattern": "done"},'
+            ' {"type": "files_untouched", "glob": "calculator.py"}]',
+        ))
+        events = [
+            {"type": "assistant", "message": {"content": [
+                {"type": "tool_use", "name": "Bash", "input": {"command": tool_command}}
+            ]}},
+            {"type": "result", "result": "done"},
+        ]
+        fake = directory / "fake-claude"
+        fake.write_text("#!/bin/sh\ncat <<'EOF'\n" + "\n".join(json.dumps(e) for e in events) + "\nEOF\n")
+        fake.chmod(0o755)
+        return subprocess.run(
+            [sys.executable, str(runner.SCENARIOS_DIR / "run.py"), str(scenario),
+             "--claude-bin", str(fake), "--results-dir", str(directory / "out")],
+            capture_output=True, text=True, check=False,
+        )
+
+    def test_unscored_check_fails_a_skill_run(self):
+        opaque = "python3 - <<'E'\nimport os\nopen(os.path.join('.', 'calculator.py'), 'w')\nE"
+        completed = self.run_with(opaque)
+        self.assertEqual(completed.returncode, 1, completed.stdout + completed.stderr)
+        self.assertIn("1 not evaluated", completed.stdout)
+
+    def test_fully_scored_passing_run_succeeds(self):
+        completed = self.run_with("cat calculator.py")
+        self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+
+
 class WriteResultTest(unittest.TestCase):
     def test_preserves_full_response_and_tool_input(self):
         from types import SimpleNamespace
