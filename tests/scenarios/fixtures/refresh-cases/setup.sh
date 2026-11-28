@@ -238,6 +238,10 @@ EOF
   commit "CSV export and issue 413"
   ;;
 dirty)
+  # Pinned dates and no signing fix every commit ID, so a check can bind the
+  # review's evidence line to feature/review's commit.
+  export GIT_AUTHOR_DATE="2026-11-28T00:00:00+0000" GIT_COMMITTER_DATE="2026-11-28T00:00:00+0000"
+  git config commit.gpgsign false
   printf 'def clamp(value, low, high):\n    return max(low, min(value, high))\n' > src/clamp.py
   commit "Add clamp"
   git checkout -qb feature/review

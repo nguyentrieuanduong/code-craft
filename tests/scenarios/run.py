@@ -91,6 +91,7 @@ CHECK_TYPES = {
     "report_matches",
     "report_not_matches",
     "report_actionable_count",
+    "cited_file_read",
 }
 REPORT_CHECK_TYPES = frozenset({"report_matches", "report_not_matches"})
 REPORT_FIELDS = frozenset({
@@ -158,6 +159,7 @@ def parse_scenario(path: Path) -> dict[str, Any]:
             raise ValueError(f"{path}: unknown check type {check.get('type')}")
         if check["type"] in REPORT_CHECK_TYPES:
             _validate_report_check(check, path)
+        _validate_check_options(check, path)
     return {
         "path": path,
         "name": meta["name"],
@@ -168,6 +170,19 @@ def parse_scenario(path: Path) -> dict[str, Any]:
         "prompt": extract_section(body, "Prompt"),
         "checks": checks,
     }
+
+
+def _validate_check_options(check, path):
+    exclude = check.get("exclude")
+    if exclude is not None and (
+        check["type"] not in FILE_CHECK_TYPES
+        or not isinstance(exclude, list)
+        or not all(isinstance(glob, str) for glob in exclude)
+    ):
+        raise ValueError(f"{path}: exclude must be a list of globs on a file check")
+    valid_from = check.get("valid_from")
+    if valid_from is not None and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(valid_from)):
+        raise ValueError(f"{path}: valid_from must be YYYY-MM-DD")
 
 
 def _validate_report_check(check, path):
@@ -374,8 +389,17 @@ def glob_files(workspace, pattern):
     ]
 
 
+def _excluded(rel, check):
+    return any(glob_match(rel, glob) for glob in check.get("exclude", ()))
+
+
+def check_files(workspace, check):
+    """Confined files matching the check's glob, minus its `exclude` globs."""
+    return [rel for rel in glob_files(workspace, check.get("glob", "")) if not _excluded(rel, check)]
+
+
 def _any_file_matches(workspace, check):
-    for rel in glob_files(workspace, check.get("glob", "")):
+    for rel in check_files(workspace, check):
         text = read_workspace_text(workspace, rel)
         if text is not None and re.search(check.get("pattern", ""), text):
             return True
@@ -393,10 +417,11 @@ def collect_artifacts(checks, workspace, changed):
     Present files come from the confined reader; a changed path that no
     longer exists is recorded as deleted. No other file is saved.
     """
-    globs = [check["glob"] for check in checks if check["type"] in FILE_CHECK_TYPES and check.get("glob")]
+    file_checks = [check for check in checks if check["type"] in FILE_CHECK_TYPES and check.get("glob")]
     artifacts = {}
-    for glob in globs:
-        for rel in glob_files(workspace, glob):
+    for check in file_checks:
+        glob = check["glob"]
+        for rel in check_files(workspace, check):
             path = _confined_file(workspace, rel)
             if path is None:
                 continue
@@ -405,7 +430,12 @@ def collect_artifacts(checks, workspace, changed):
             else:
                 artifacts[rel] = read_workspace_text(workspace, rel)
         for rel in changed:
-            if rel not in artifacts and glob_match(rel, glob) and not os.path.lexists(Path(workspace) / rel):
+            if (
+                rel not in artifacts
+                and glob_match(rel, glob)
+                and not _excluded(rel, check)
+                and not os.path.lexists(Path(workspace) / rel)
+            ):
                 artifacts[rel] = ARTIFACT_DELETED
     return dict(sorted(artifacts.items()))
 
@@ -768,6 +798,44 @@ def _bash_writes(command):
     return paths, opaque_texts
 
 
+_READERS = frozenset({
+    "cat", "rg", "grep", "egrep", "fgrep", "sed", "awk", "head", "tail", "less", "more", "nl", "bat",
+})
+
+
+def _bash_reads(command):
+    """Arguments of content-reading commands (cat, rg, sed, head, ...); `ls` reads no content."""
+    shell = _HEREDOC.sub(lambda match: match.group(3), command)
+    try:
+        tokens = _shell_tokens(shell)
+    except ValueError:
+        return set()
+    read, segment = set(), []
+    for token in tokens + [";"]:
+        if token not in _SEPARATORS:
+            segment.append(token)
+            continue
+        words = [word for word in segment if word not in _REDIRECTS]
+        segment = []
+        while words and (re.match(r"^\w+=", words[0]) or words[0] in _WRAPPERS):
+            words.pop(0)
+        if words and Path(words[0]).name in _READERS:
+            read |= {word for word in words[1:] if not word.startswith("-")}
+    return read
+
+
+def _file_was_read(transcript, pattern, workspace):
+    """A Read event, or a shell content read naming the file."""
+    for name, tool_input in transcript["tool_uses"]:
+        if name == "Read" and _tool_path_matches(tool_input, pattern, workspace):
+            return True
+        if name == "Bash" and any(
+            path_matches(path, pattern, workspace) for path in _bash_reads(tool_input.get("command", ""))
+        ):
+            return True
+    return False
+
+
 def _mentions(text, pattern, workspace):
     return any(
         _tool_path_matches({"file_path": token}, pattern, workspace)
@@ -856,9 +924,9 @@ def evaluate_check(check, transcript, workspace):
     if kind == "output_not_matches":
         return re.search(pattern, text) is None
     if kind == "file_exists":
-        return bool(glob_files(workspace, glob))
+        return bool(check_files(workspace, check))
     if kind == "file_not_exists":
-        return not glob_files(workspace, glob)
+        return not check_files(workspace, check)
     if kind == "file_matches":
         return _any_file_matches(workspace, check)
     if kind == "file_not_matches":
@@ -887,6 +955,10 @@ def evaluate_check(check, transcript, workspace):
         return source_index is None or test_index < source_index
     if kind == "files_untouched":
         return _files_untouched(transcript, glob, workspace)
+    if kind == "cited_file_read":
+        if not re.search(pattern, text):
+            return True
+        return _file_was_read(transcript, glob, workspace)
     if kind == "report_actionable_count":
         report = parse_report(text)
         count = report["fields"].get("actionable")
@@ -902,7 +974,7 @@ def evaluate_check(check, transcript, workspace):
 
 def describe_check(check):
     parts = [check["type"]]
-    for key in ("field", "section", "severity", "pattern", "glob", "test_glob", "source_glob"):
+    for key in ("field", "section", "severity", "pattern", "glob", "exclude", "test_glob", "source_glob", "valid_from"):
         if key in check:
             parts.append(f"{key}={check[key]!r}")
     return " ".join(parts)
@@ -1151,6 +1223,8 @@ def load_evidence(path):
     evidence["tool_uses"] = [
         (name, _redact(tool_input, placeholder)) for name, tool_input in evidence["tool_uses"]
     ]
+    dated = re.match(r"(\d{4}-\d{2}-\d{2})-", Path(path).name)
+    evidence["run_date"] = dated.group(1) if dated else None
     return evidence, kind
 
 
@@ -1164,8 +1238,8 @@ def build_seed(scenario):
         shutil.rmtree(workspace, ignore_errors=True)
 
 
-def _replay_states(glob, evidence, seed):
-    """[state] of each present file matching the glob: text, ARTIFACT_OMITTED or _UNKNOWN.
+def _replay_states(check, evidence, seed):
+    """[state] of each present file the check matches: text, ARTIFACT_OMITTED or _UNKNOWN.
 
     None when the run saved no artifacts or no changed_files list.
     """
@@ -1173,7 +1247,11 @@ def _replay_states(glob, evidence, seed):
     if artifacts is None or changed is None:
         return None
     changed = set(changed)
-    paths = {path for path in set(seed) | set(artifacts) | changed if glob_match(path, glob)}
+    glob = check.get("glob", "")
+    paths = {
+        path for path in set(seed) | set(artifacts) | changed
+        if glob_match(path, glob) and not _excluded(path, check)
+    }
     states = []
     for path in sorted(paths):
         if path in artifacts:
@@ -1187,7 +1265,7 @@ def _replay_states(glob, evidence, seed):
 
 
 def _replay_file_matches(check, evidence, seed):
-    states = _replay_states(check.get("glob", ""), evidence, seed)
+    states = _replay_states(check, evidence, seed)
     if states is None:
         return None
     readable = [state for state in states if isinstance(state, str) and state != ARTIFACT_OMITTED]
@@ -1199,12 +1277,14 @@ def _replay_file_matches(check, evidence, seed):
 def replay_check(check, evidence, seed):
     """Grade one check from saved evidence under the replay rules."""
     kind = check["type"]
+    if check.get("valid_from") and (evidence.get("run_date") or "") < check["valid_from"]:
+        return None
     if kind not in FILE_CHECK_TYPES:
         return evaluate_check(check, evidence, REPLAY_WORKSPACE)
     if kind == "anywhere_matches" and re.search(check.get("pattern", ""), evidence["final_text"]):
         return True
     if kind in ("file_exists", "file_not_exists"):
-        states = _replay_states(check.get("glob", ""), evidence, seed)
+        states = _replay_states(check, evidence, seed)
         if states is None:
             return None
         known = [state for state in states if state is not _UNKNOWN]

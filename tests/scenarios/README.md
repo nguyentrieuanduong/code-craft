@@ -49,8 +49,14 @@ Frontmatter uses strict YAML and supports standard scalar styles. Check types:
 | `ran_command` / `not_ran_command` | `pattern` | some Bash command matches / none does |
 | `test_written_before_source` | `test_glob`, `source_glob` | first write to a test file precedes any to source. Writes are Write/Edit calls or Bash writes the runner can read: redirection, `tee`, `cp`/`mv`/`install`/`ln` (last argument), `touch`, `truncate`, `dd of=`, `sed -i`, `perl -i`, and Python `open(…)` in a writing mode or `.write_text` in code that runs (`python -c`, a heredoc fed to python), with a literal or literal-assigned path; `bash -c`/`sh -c` strings and `sudo`/`env` wrappers are unwrapped, and a word starting with `#` ends the line as a comment. Other writers (patch, git apply, rsync, shutil), writes behind backticks, and writes inside nested double quotes within a multi-line `$( … )` are not seen. NOT EVALUATED when a write names a matching file but its target cannot be read, or one command writes both |
 | `files_untouched` | `glob` | no Write/Edit, parsed Bash write or workspace change touched a matching path, compared by workspace-relative path or basename (NOT EVALUATED if only an unattributable Bash write mentions one) |
+| `cited_file_read` | `glob`, `pattern` | the final text does not match `pattern` (no citation), or a Read event or a shell content read (`cat`, `rg`, `grep`, `sed`, `head`, …) names a matching file; a mention or `ls` is not a read |
 | `report_matches` / `report_not_matches` | `field` or `section`, `pattern`, optional `severity` (section only) | the code-review report parsed from the final text has a field value / a section item matching `pattern` (case-insensitive) — or, for the `_not_` form, does not; both fail when no report is found. Fields: the template labels plus derived `changed lines` and `actionable`; sections: findings, pre-existing, nits, declined to judge. See `parse_report` in `run.py` |
 | `report_actionable_count` | none | the report's `actionable` count (digits or one–ten) equals the open Findings items whose lead names Blocking or Should-fix; items marked addressed, resolved, or fixed are not counted; fails when no count is found |
+
+Any file check takes `exclude`, a list of globs dropped from its matches
+(for seeded inputs). Any check takes `valid_from: YYYY-MM-DD`: a rescore of
+a run dated earlier, or undated, scores it UNSCORED (for checks bound to a
+fixture that changed on that date).
 
 Checks encode the **target** behavior. A baseline (no-skill) run is expected
 to violate them — that is the RED evidence. A skill run must pass all of

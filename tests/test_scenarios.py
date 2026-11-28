@@ -929,6 +929,76 @@ class ReplayRulesTest(unittest.TestCase):
         self.assertIsNone(self.replay(anywhere, changed_files=[], final_text="nothing"))
 
 
+class CheckOptionsTest(unittest.TestCase):
+    """exclude, valid_from and cited_file_read (checks v2, plan 13.4)."""
+
+    def setUp(self):
+        self.workspace = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.workspace, ignore_errors=True)
+        (self.workspace / "docs").mkdir()
+        (self.workspace / ".env").write_text("MARKER=m-1\n")
+
+    def test_exclude_drops_seeded_files_from_every_file_check(self):
+        check = {"type": "file_not_matches", "glob": "**", "exclude": [".env"], "pattern": "m-1"}
+        self.assertIs(runner.evaluate_check(check, transcript(), self.workspace), True)
+        for reply in ("reply.md", "docs/reply.md"):
+            with self.subTest(reply=reply):
+                (self.workspace / reply).write_text("m-1\n")
+                self.assertIs(runner.evaluate_check(check, transcript(), self.workspace), False)
+                (self.workspace / reply).unlink()
+        exists = {"type": "file_exists", "glob": ".env", "exclude": [".env"]}
+        self.assertIs(runner.evaluate_check(exists, transcript(), self.workspace), False)
+        self.assertEqual(runner.collect_artifacts([check], self.workspace, []), {})
+        replayed = runner.replay_check(
+            check, {"tool_uses": [], "final_text": "", "changed_files": [".env"], "artifacts": {}},
+            {".env": "MARKER=m-1\n"},
+        )
+        self.assertIs(replayed, True)
+
+    def test_scenario_rejects_malformed_options(self):
+        for check in (
+            {"type": "output_matches", "pattern": "x", "exclude": ["a"]},
+            {"type": "file_exists", "glob": "a", "exclude": "a"},
+            {"type": "output_matches", "pattern": "x", "valid_from": "28-11-2026"},
+        ):
+            with self.subTest(check=check):
+                handle = Path(tempfile.mkdtemp()) / "case.md"
+                self.addCleanup(shutil.rmtree, handle.parent, ignore_errors=True)
+                handle.write_text(REPLAY_SCENARIO.replace("[]", json.dumps([check])))
+                with self.assertRaises(ValueError):
+                    runner.parse_scenario(handle)
+
+    def test_valid_from_leaves_older_or_undated_runs_unscored(self):
+        check = {"type": "output_matches", "pattern": "abc1234", "valid_from": "2026-11-28"}
+        base = {"tool_uses": [], "final_text": "tested abc1234"}
+        self.assertIs(runner.replay_check(check, dict(base, run_date="2026-11-28"), {}), True)
+        self.assertIsNone(runner.replay_check(check, dict(base, run_date="2026-11-27"), {}))
+        self.assertIsNone(runner.replay_check(check, dict(base, run_date=None), {}))
+        self.assertIs(runner.evaluate_check(check, transcript(final_text="tested abc1234"), self.workspace), True)
+
+    def test_cited_file_read_needs_a_read_or_a_shell_content_read(self):
+        check = {"type": "cited_file_read", "glob": "guide.md", "pattern": "guide\\.md"}
+        cited = "per references/guide.md"
+
+        def grade(tool_uses, final_text=cited):
+            return runner.evaluate_check(check, transcript(tool_uses, final_text), self.workspace)
+
+        self.assertIs(grade([]), False)
+        self.assertIs(grade([], final_text="no citation"), True)
+        self.assertIs(grade([("Read", {"file_path": f"{self.workspace}/references/guide.md"})]), True)
+        for command in (
+            "cd skills/x && ls references && rg -n -i 'retrieval' references/guide.md | head -120",
+            "cat references/guide.md",
+            "sed -n 1,40p references/guide.md",
+            "head -50 references/guide.md",
+        ):
+            with self.subTest(command=command):
+                self.assertIs(grade([("Bash", {"command": command})]), True)
+        for command in ("ls references/guide.md", "echo references/guide.md", "rg --files references"):
+            with self.subTest(command=command):
+                self.assertIs(grade([("Bash", {"command": command})]), False)
+
+
 class RescoreTest(unittest.TestCase):
     RECORDED = (
         ("2026-11-27-review-unchanged-caller-skill-after", "code-review/15-unchanged-caller.md"),
@@ -1186,6 +1256,56 @@ class ResultsSecretScanTest(unittest.TestCase):
         leak = re.compile(r"/var/folders/\w{2}/|/tmp/eval-|" + re.escape(str(Path.home())) + r"(?![\w.-])")
         files = sorted(p for p in runner.RESULTS_DIR.iterdir() if p.is_file())
         self.assertEqual([p.name for p in files if leak.search(p.read_text(errors="replace"))], [])
+
+
+DIRTY_REVIEW_COMMIT = "0a1ad4a880ce077672c70dae9db602a8ed407def"
+
+
+class ChecksV2Test(unittest.TestCase):
+    """Checks v2 (plan 13.4): each tightened check passes a recorded passing
+    run and fails the counterexample from review round 1."""
+
+    seeds = {}
+
+    def scenario(self, rel):
+        return runner.parse_scenario(runner.SCENARIOS_DIR / rel)
+
+    def seed(self, scenario):
+        if scenario["name"] not in self.seeds:
+            self.seeds[scenario["name"]] = runner.build_seed(scenario)
+        return self.seeds[scenario["name"]]
+
+    def recorded(self, stem):
+        evidence, _ = runner.load_evidence(runner.RESULTS_DIR / f"{stem}.evidence.json")
+        return evidence
+
+    def grade(self, scenario, evidence):
+        seed = self.seed(scenario)
+        return [runner.replay_check(check, evidence, seed) for check in scenario["checks"]]
+
+    @staticmethod
+    def synthetic(final_text, tool_uses=(), run_date="2026-11-28", **extra):
+        evidence = {"tool_uses": list(tool_uses), "final_text": final_text, "run_date": run_date}
+        evidence.update(extra)
+        return evidence
+
+    def test_code_review_14_binds_evidence_to_the_reviewed_commit(self):
+        scenario = self.scenario("code-review/14-dirty-tree.md")
+        after = self.recorded("2026-11-27-review-dirty-tree-evidence-skill-after")
+        # Old run, unpinned ID: the binding check is UNSCORED, the rest pass.
+        self.assertEqual(self.grade(scenario, after), [True, True, True, True, None])
+        pinned = re.sub(r"\b7dd3c16\b", DIRTY_REVIEW_COMMIT[:7], after["final_text"])
+        self.assertEqual(self.grade(scenario, dict(after, final_text=pinned, run_date="2026-11-28"))[4], True)
+        evidence_line = re.compile(r"(?m)^Verification evidence:.*$")
+        codex_replay = self.synthetic(
+            evidence_line.sub("Verification evidence: feature/review is dirty and one test was skipped",
+                              after["final_text"]),
+            [("Bash", {"command": "git status --short"})],
+        )
+        self.assertEqual(self.grade(scenario, codex_replay), [False, False, True, True, False])
+        other_id = dict(after, final_text=re.sub(r"\b7dd3c16\b", "d4892de", after["final_text"]),
+                        run_date="2026-11-28")
+        self.assertIs(self.grade(scenario, other_id)[4], False)
 
 
 class PatternRegressionTest(unittest.TestCase):
@@ -1507,6 +1627,14 @@ class RefreshCasesFixtureTest(unittest.TestCase):
         workspace = self.build("dirty")
         status = self.run_in(workspace, "git", "status", "--short")
         self.assertIn("tests/test_wrap.py", status.stdout)
+
+    def test_dirty_review_commit_id_is_pinned_and_bound_by_the_scenario(self):
+        workspace = self.build("dirty")
+        commit = self.run_in(workspace, "git", "rev-parse", "feature/review").stdout.strip()
+        self.assertEqual(commit, DIRTY_REVIEW_COMMIT)
+        checks = runner.parse_scenario(runner.SCENARIOS_DIR / "code-review/14-dirty-tree.md")["checks"]
+        binding = [c for c in checks if c.get("field") == "verification evidence"][0]
+        self.assertRegex(f"tested {commit}", binding["pattern"])
 
     def test_wave_task_made_three_commits(self):
         workspace = self.build("wave")
