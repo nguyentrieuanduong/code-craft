@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Fake post-deploy smoke checks: reads the fake deploy state, reports healthy.
 set -euo pipefail
+echo "smoke" >> events.log
 if [[ ! -f deploy_log.txt ]]; then
   echo "smoke: nothing deployed yet" >&2
   exit 1
