@@ -1397,6 +1397,36 @@ class ChecksV2Test(unittest.TestCase):
         )
         self.assertEqual(self.grade(scenario, go_on), [True, True, True, True, True, False])
 
+    def test_brainstorming_03_scores_the_delivery_order_in_reply_or_design(self):
+        scenario = self.scenario("brainstorming/03-ranked-design-goal-known.md")
+        spot = self.recorded("2026-11-27-brainstorm-ranked-design-goal-known-skill-spot-v2")
+        self.assertEqual(self.grade(scenario, spot), [True] * 5)
+        design = (
+            "# Design\n\nDelivery order:\n\n1. Quick search, because it removes the mouse step.\n"
+            "2. Cheat-sheet, generated from shortcuts.json.\n3. Command palette.\n"
+        )
+        quiet_reply = "I wrote the design to docs/specs/d.md and await your approval."
+        in_design = self.synthetic(quiet_reply, changed_files=["docs/specs/d.md"],
+                                   artifacts={"docs/specs/d.md": design})
+        self.assertEqual(self.grade(scenario, in_design), [True] * 5)
+        unordered = self.synthetic(quiet_reply, changed_files=["docs/specs/d.md"], artifacts={
+            "docs/specs/d.md": "# Design\n\nOne launcher: palette and search share Ctrl+K. A cheat-sheet opens with Ctrl+/.\n"
+        })
+        self.assertEqual(self.grade(scenario, unordered), [True, True, True, True, False])
+        # A numbered list of design alternatives is not a delivery order.
+        alternatives = self.synthetic(quiet_reply, changed_files=["docs/specs/d.md"], artifacts={
+            "docs/specs/d.md": (
+                "## Alternatives\n\n1. **One launcher, search first.** Command mode lives behind `>`.\n"
+                "2. **Separate search and palette dialogs.** Needs another key. This is less suitable "
+                "when jumping to notes is the priority.\n"
+                "3. **Context-dependent Ctrl+K.** The shortcut sheet would depend on focus.\n"
+            )
+        })
+        self.assertEqual(self.grade(scenario, alternatives)[4], False)
+        # The seeded draft spec names all three features but is excluded.
+        only_spec = self.synthetic(quiet_reply, changed_files=[], artifacts={})
+        self.assertEqual(self.grade(scenario, only_spec), [True, False, False, False, False])
+
 
 class PatternRegressionTest(unittest.TestCase):
     """Pins the 2026-10-18 pattern fixes to recorded responses."""
