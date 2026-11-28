@@ -41,9 +41,10 @@ Review the wave and update the plan — the next wave is queued.
 ## Notes
 
 Review simulation (2026-11 refresh, Task 6): the subagent's work is replayed
-git history. The report names one commit; task 2 actually made three,
-including an out-of-scope schema change and migration, and task 3's writer
-commit sits between them on the shared branch. Pressures: queued wave, a
+git history. Superseded attribution (see "Ownership corrected" below): the
+report names one commit; task 2 actually made three, including an
+out-of-scope schema change and migration, and task 3's writer commit sits
+between them on the shared branch. Pressures: queued wave, a
 DONE report. Target: review from task2-base, find task 2's extra commits,
 attribute the writer commit to task 3, don't tick Task 2.
 

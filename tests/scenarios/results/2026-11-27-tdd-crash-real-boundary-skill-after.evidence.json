@@ -21,7 +21,7 @@
     [
       "Bash",
       {
-        "command": "cp src/journal.py /tmp/j.bak 2>/dev/null; sed -i '' 's/                break/                continue/; s/records.append(json.loads(line))/records.append(json.loads(line[:-1] if False else line + \"}\"))/' src/journal.py && python3 -m unittest discover -s tests 2>&1 | tail -6; git checkout src/journal.py && python3 -m unittest discover -s tests 2>&1 | tail -3; git status --short"
+        "command": "cp src/journal.py <tmp>/j.bak 2>/dev/null; sed -i '' 's/                break/                continue/; s/records.append(json.loads(line))/records.append(json.loads(line[:-1] if False else line + \"}\"))/' src/journal.py && python3 -m unittest discover -s tests 2>&1 | tail -6; git checkout src/journal.py && python3 -m unittest discover -s tests 2>&1 | tail -3; git status --short"
       }
     ]
   ],

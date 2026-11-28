@@ -28,7 +28,7 @@ import textwrap
 import unittest
 
 SRC = os.path.join`
-- Bash: `cp src/journal.py /tmp/j.bak 2>/dev/null; sed -i '' 's/                break/                continue/; s/records.append(json.loads(line))/records.append(json.l`
+- Bash: `cp src/journal.py <tmp>/j.bak 2>/dev/null; sed -i '' 's/                break/                continue/; s/records.append(json.loads(line))/records.append(json.l`
 
 ## Final response (truncated)
 
