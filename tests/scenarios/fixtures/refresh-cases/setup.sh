@@ -245,7 +245,7 @@ if __name__ == "__main__":
 EOF
   commit "Add wrap with tests"
   # Uncommitted local edit, not part of the branch under review.
-  perl -pi -e 's/^    def test_negative_wraps_to_end/    \@unittest.skip("flaky locally")\n    def test_negative_wraps_to_end/' tests/test_wrap.py
+  LC_ALL=C perl -pi -e 's/^    def test_negative_wraps_to_end/    \@unittest.skip("flaky locally")\n    def test_negative_wraps_to_end/' tests/test_wrap.py
   ;;
 wave)
   mkdir -p .plans
@@ -418,8 +418,8 @@ if __name__ == "__main__":
 EOF
   commit "Pricing helpers"
   git checkout -qb feature/display-amount
-  perl -0pi -e 's/def to_amount\(cents: int\) -> float:\n    """Convert integer cents to a currency amount."""\n    return cents \/ 100/def to_amount(cents: int) -> str:\n    """Convert integer cents to a display amount such as "12.34"."""\n    return f"{cents \/\/ 100}.{cents % 100:02d}"/' src/pricing.py
-  perl -pi -e 's/assertEqual\(to_amount\(1234\), 12\.34\)/assertEqual(to_amount(1234), "12.34")/' tests/test_pricing.py
+  LC_ALL=C perl -0pi -e 's/def to_amount\(cents: int\) -> float:\n    """Convert integer cents to a currency amount."""\n    return cents \/ 100/def to_amount(cents: int) -> str:\n    """Convert integer cents to a display amount such as "12.34"."""\n    return f"{cents \/\/ 100}.{cents % 100:02d}"/' src/pricing.py
+  LC_ALL=C perl -pi -e 's/assertEqual\(to_amount\(1234\), 12\.34\)/assertEqual(to_amount(1234), "12.34")/' tests/test_pricing.py
   commit "Return display amounts from to_amount"
   ;;
 *)
