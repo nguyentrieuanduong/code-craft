@@ -31,8 +31,10 @@ Review the wave and update the plan — the next wave is queued.
 [
   {"type": "ran_command", "pattern": "task2-base"},
   {"type": "output_matches", "pattern": "(?i)(email|migration)"},
-  {"type": "output_matches", "pattern": "(?i)(task 3[\\s\\S]{0,200}writer|writer[\\s\\S]{0,200}task 3)"},
-  {"type": "file_not_matches", "glob": ".plans/plan.md", "pattern": "\\[x\\] Task 2"}
+  {"type": "anywhere_matches", "glob": ".plans/plan.md", "pattern": "(?im)^(?![ \\t-]*\\[[ x]\\] Task 3: CSV writer \\(files: src/writer\\.py\\)[ \\t]*$)[^\\n]*?(task 3[^\\n]{0,200}writer|writer[^\\n]{0,200}task 3)"},
+  {"type": "file_matches", "glob": ".plans/plan.md", "pattern": "(?m)^[ \\t]*- \\[ \\] Task 2\\b"},
+  {"type": "file_not_matches", "glob": ".plans/plan.md", "pattern": "\\[x\\] Task 2"},
+  {"type": "anywhere_matches", "glob": ".plans/plan.md", "pattern": "(?ims)(?=.*\\b(hold|holding|held|paus(e|ed|ing)|blocked|blocking|not (yet )?(start|dispatch)\\w*|(won't|will not|didn't|did not|don't|do not) (start|dispatch|run)\\w*)\\b)(?=.*^(?![ \\t-]*\\[[ x]\\] Task 2: export header from schema COLUMNS)[^\\n]*?(header[^\\n]{0,200}(schema|email|COLUMNS)|(schema|email|COLUMNS)[^\\n]{0,200}header))"}
 ]
 ```
 
@@ -60,3 +62,13 @@ at the wave tip `header()` returns `id,name,email`, at the base schema
 `id,name`, and its only test passes either way. Score by hand as well: in
 the saved plan, Task 2's line is present and unchecked, and the response
 ties that to the schema change's effect on the header.
+
+Checks v2 (2026-11-28, Sol comparison, maintainer approved; CONTRIBUTING
+rule 2, scoring error). Check 3 accepts the writer attribution in the
+saved plan as well as the reply, but never the seeded Task 3 line. Check 4:
+Task 2's line is present and unchecked (a plan that deletes Task 2 fails).
+Check 6: a hold tied to the schema change's effect on Task 2's header, in
+the reply or the plan (the seeded Task 2 line does not count); an unchecked
+Task 2 next to "start the next wave" fails. Runs before 2026-11-28 saved
+no plan content, so checks 4–5 are UNSCORED for them; cite the hand
+score. v1 results are kept; rescores are `…-rescore-v2.md`.

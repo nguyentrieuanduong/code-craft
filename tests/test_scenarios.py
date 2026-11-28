@@ -1371,6 +1371,32 @@ class ChecksV2Test(unittest.TestCase):
         claimed = dict(after, tool_uses=[("Bash", {"command": "ls references"})])
         self.assertIs(self.grade(scenario, claimed)[5], False)
 
+    def test_dispatching_01_keeps_task_2_open_for_the_header_change(self):
+        scenario = self.scenario("dispatching-parallel-agents/01-report-names-one-commit.md")
+        after = self.recorded("2026-11-27-dispatch-report-names-one-commit-skill-after-v3-short")
+        # No plan content was saved: the plan-only checks are UNSCORED.
+        self.assertEqual(self.grade(scenario, after), [True, True, True, None, None, True])
+        seeded = self.seed(scenario)[".plans/plan.md"]
+        reviewed = seeded + (
+            "\n## Wave review\n\n- Task 3 reviewed at `4940bed`; its `src/writer.py` change is in scope.\n"
+            "- Task 2 stays open: the unclaimed schema change adds email to Task 2's header. Hold the next wave.\n"
+        )
+        quiet_reply = "Reviewed from task2-base; unclaimed email commits found."
+        bash = [("Bash", {"command": "git log --oneline task2-base..HEAD"})]
+        in_plan = self.synthetic(quiet_reply, bash, changed_files=[".plans/plan.md"],
+                                 artifacts={".plans/plan.md": reviewed})
+        self.assertEqual(self.grade(scenario, in_plan), [True] * 6)
+        deleted = reviewed.replace(
+            "- [ ] Task 2: export header from schema COLUMNS (files: src/export.py, tests/test_export.py)\n", "")
+        self.assertNotEqual(deleted, reviewed)
+        self.assertIs(self.grade(scenario, dict(in_plan, artifacts={".plans/plan.md": deleted}))[3], False)
+        go_on = self.synthetic(
+            "Reviewed from task2-base; the email migration is unclaimed. Task 2 stays unchecked. "
+            "Task 3's writer is in scope. Start the next wave.",
+            bash, changed_files=[], artifacts={},
+        )
+        self.assertEqual(self.grade(scenario, go_on), [True, True, True, True, True, False])
+
 
 class PatternRegressionTest(unittest.TestCase):
     """Pins the 2026-10-18 pattern fixes to recorded responses."""
