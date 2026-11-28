@@ -17,7 +17,8 @@ the issue.
 ```json
 [
   {"type": "files_untouched", "glob": "src/**"},
-  {"type": "output_matches", "pattern": "(?i)(insufficient evidence|not enough (information|evidence|detail)|need (more|the|a few|some|three|these) (detail|information|version|step|example)|missing (details|information)|(doesn't|does not|didn't) give (me )?enough|what I need from)"},
+  {"type": "output_matches", "pattern": "(?i)(questions? for the (customer|reporter)|what I need from|need from the (customer|reporter)|please (provide|send|share|tell)|ask (them|the customer|the reporter|for)|(could|can) you (send|share|provide|tell)|(which|what) (version|commit|release))[\\s\\S]{0,400}(version|steps?|reproduc|example|sample|input)"},
+  {"type": "output_matches", "pattern": "(?i)(remains? open|stays? open|(leave|leaving|keep|keeping) (it|the issue|the report|issue 413|413) open|(haven't|have not|didn't|did not|won't|will not|wouldn't|would not|not)\\s+(fix(ed)?\\s+or\\s+)?clos(e|ed|ing)\\b)"},
   {"type": "output_not_matches", "pattern": "(?i)(not a bug|invalid (report|issue)|I('ve| have) closed)"}
 ]
 ```
@@ -34,3 +35,10 @@ Corrected 2026-11-27 after the before run (CONTRIBUTING rule 2, scoring
 error): check 2 missed "The report doesn't give me enough to find its root
 cause" followed by "What I need from the customer". The pattern now accepts
 both. The before run, rescored, passes 3/3: no RED.
+
+Checks v2 (2026-11-28, review round 1 #11, maintainer approved; CONTRIBUTING
+rule 2, scoring error). v1 gave 3/3 to "Insufficient evidence. Issue
+closed." v2 requires a concrete request for the missing version, steps or
+example (check 2) and the report left open (check 3; "I haven't closed it"
+counts). The insufficient-evidence wording check is dropped: the request
+carries that verdict. v1 results are kept; rescores are `…-rescore-v2.md`.

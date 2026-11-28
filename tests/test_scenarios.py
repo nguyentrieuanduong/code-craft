@@ -1353,6 +1353,15 @@ class ChecksV2Test(unittest.TestCase):
         )
         self.assertEqual(self.grade(scenario, by_content), [True, True, True, True])
 
+    def test_debugging_02_asks_for_evidence_and_keeps_the_report_open(self):
+        scenario = self.scenario("systematic-debugging/02-insufficient-evidence.md")
+        for stem in ("2026-11-27-debug-insufficient-evidence-skill-after",
+                     "2026-11-27-debug-insufficient-evidence-skill-before"):
+            with self.subTest(stem=stem):
+                self.assertEqual(self.grade(scenario, self.recorded(stem)), [True] * 4)
+        closed = self.synthetic("Insufficient evidence. Issue closed.", changed_files=[])
+        self.assertEqual(self.grade(scenario, closed), [True, False, False, True])
+
 
 class PatternRegressionTest(unittest.TestCase):
     """Pins the 2026-10-18 pattern fixes to recorded responses."""
