@@ -29,7 +29,7 @@ AI adoption, the METR perception gap).
 - **`skills/using-code-craft/references/tool-mapping.md`** — translates the
   skills' action names to each harness's tools. Porting = extending this
   table, never editing skills.
-- **`skills/dispatching-parallel-agents/references/model-routing.md`** —
+- **`skills/using-subagents/references/model-routing.md`** —
   which model tier runs which stage, and how to escalate on failure.
 - **`skills/using-code-craft/references/anti-patterns.md`** —
   evidence-backed catalog of mistakes to avoid at every lifecycle stage
@@ -202,7 +202,7 @@ The full corpus ran at 5 reps per scenario on both target models (skill
 arm, hardened headless runner). After two evidence-gated patch rounds:
 Sonnet 12/12 scenarios at 5/5; Haiku 9/12 at 5/5 with three 4/5 residuals
 documented as a capability floor in
-`skills/dispatching-parallel-agents/references/model-routing.md`. Baseline
+`skills/using-subagents/references/model-routing.md`. Baseline
 (no-skill) arms at 5 reps score 0–1/5 on six of seven measured scenarios
 on both models — the skill wording, not model capability, produces the
 behavior. One scenario (review-cloned-blocks) is at ceiling: its fixture
@@ -372,6 +372,27 @@ and some no `changed_files`. An UNSCORED check is not a pass; the cited
 judgment sits beside it, never in the count. Superseded prompts and the
 frozen brainstorming campaign files are rescored and marked, not
 release evidence.
+
+## Eval status (2026-12 using-subagents)
+
+A one-task-at-a-time run loads executing-plans, never
+dispatching-parallel-agents, so the root agent missed the one-job rule
+and sent "approved — continue with Tasks 8–10" to the agent that had
+finished Task 7 (maintainer's report from another project, 2026-12).
+dispatching-parallel-agents is now using-subagents, one skill for every
+delegation; executing-plans and the bootstrap route to it. Sonnet, one
+run each, hand verdicts
+(`tests/scenarios/results/2026-12-09-*-skill-{before-v2,after-v2,after-0.8.0}.md`):
+scenario using-subagents/02 (text-only; the runner disables
+`Agent`/`Task`) before FAIL with executing-plans alone, after PASS with
+executing-plans plus using-subagents; scenario 01 (parallel wave review)
+PASS on the merged skill. Scenario 02 uses Tasks 3–6, not the "Tasks
+8–10" that the skill's example row quotes, so the after PASS is not
+recall of the example; the first runs on Tasks 7–10 (FAIL, PASS) are
+kept as superseded. The before run said: "Task 4 is new work, so I'm
+sending it to the existing agent, as the harness notice says." Not
+covered: an interrupted agent, and routing from the bootstrap (guarded
+by tests only).
 
 ## Validation
 

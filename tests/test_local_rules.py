@@ -13,7 +13,8 @@ STANDARDS = ROOT / "skills" / "coding-standards" / "SKILL.md"
 BOOTSTRAP = ROOT / "skills" / "using-code-craft" / "SKILL.md"
 SECURITY = ROOT / "skills" / "security-baseline" / "SKILL.md"
 SKILLS_README = ROOT / "skills" / "README.md"
-DISPATCHING = ROOT / "skills" / "dispatching-parallel-agents" / "SKILL.md"
+SUBAGENTS = ROOT / "skills" / "using-subagents" / "SKILL.md"
+EXECUTING = ROOT / "skills" / "executing-plans" / "SKILL.md"
 REVIEW = ROOT / "skills" / "code-review" / "SKILL.md"
 NUMBER_WORDS = {9: "nine", 10: "ten", 11: "eleven", 12: "twelve"}
 REFRESH_HINT = "local code-craft rule; merge it back after a reference refresh"
@@ -81,16 +82,37 @@ class SecurityBaselineRulesTest(unittest.TestCase):
 
 
 class SubagentLifecycleRuleTest(unittest.TestCase):
-    def test_dispatching_never_resumes_subagents(self):
-        text = " ".join(DISPATCHING.read_text().split())
+    def test_using_subagents_ends_each_subagent_after_one_task(self):
+        text = " ".join(SUBAGENTS.read_text().split())
         for required in (
-            "**One job per subagent, then it ends.** Never reuse or resume one:",
+            "## One task per subagent",
+            "These apply to every subagent, reviewers included.",
+            "One task per subagent, with a stopping point named in the brief. Then it ends:",
             "a resumed agent re-sends its whole transcript",
-            "unless it reported moments ago and the follow-up is small (a NEEDS_CONTEXT answer)",
+            "Message it again only to finish that task, within 5 minutes of its report:",
+            "A user checkpoint ends the brief: the user's answer comes back to you.",
+            "After an interruption, resume it only to finish the task that was cut off,",
+            "A reviewer gets code-review's package in",
+            "## Implementation tasks",
             "dispatch a new fix subagent",
+            "a small fix within 5 minutes of the report may go back to its worker",
+            '"Approved — now continue with Tasks 8–10"',
         ):
             with self.subTest(required=required):
                 self.assertIn(required, text, REFRESH_HINT)
+
+    def test_executing_plans_and_bootstrap_route_to_using_subagents(self):
+        self.assertIn(
+            "Delegating a task to a subagent, or messaging one again: follow **using-subagents**.",
+            " ".join(EXECUTING.read_text().split()),
+            REFRESH_HINT,
+        )
+        self.assertIn(
+            "| Delegating to a subagent, or messaging one again | using-subagents |",
+            BOOTSTRAP.read_text(),
+            REFRESH_HINT,
+        )
+        self.assertFalse((ROOT / "skills" / "dispatching-parallel-agents").exists())
 
     def test_rereview_goes_to_a_new_reviewer(self):
         self.assertIn(

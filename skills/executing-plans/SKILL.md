@@ -37,6 +37,7 @@ your job is mechanical, disciplined execution — not improvisation.
 - Commit when the step says to commit. Small commits are the recovery map:
   if context is lost, `git log` + plan checkboxes reconstruct the state.
 - One step at a time until the task's steps are done, then move to the next task.
+- Delegating a task to a subagent, or messaging one again: follow **using-subagents**.
 
 ## Stop conditions — halt and consult the user
 

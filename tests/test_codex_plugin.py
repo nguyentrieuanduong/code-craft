@@ -17,14 +17,15 @@ RUNTIME_REFERENCES = {
     "tool-mapping": Path("skills/using-code-craft/references/tool-mapping.md"),
     "anti-patterns": Path("skills/using-code-craft/references/anti-patterns.md"),
     "evidence": Path("skills/using-code-craft/references/evidence.md"),
-    "model-routing": Path("skills/dispatching-parallel-agents/references/model-routing.md"),
+    "model-routing": Path("skills/using-subagents/references/model-routing.md"),
 }
 SKILL_LINKS = {
     Path("skills/using-git-worktrees/SKILL.md"): (
         "../using-code-craft/references/tool-mapping.md",
     ),
-    Path("skills/dispatching-parallel-agents/SKILL.md"): (
+    Path("skills/using-subagents/SKILL.md"): (
         "references/model-routing.md",
+        "../code-review/references/reviewer-prompt.md",
     ),
     Path("skills/writing-plans/SKILL.md"): (
         "../using-code-craft/references/anti-patterns.md",
@@ -188,7 +189,7 @@ class CodexPluginManifestTest(unittest.TestCase):
 
     def test_suite_version_and_skill_count_are_release_ready(self) -> None:
         claude_manifest = _read_json(".claude-plugin/plugin.json")
-        self.assertEqual(claude_manifest.get("version"), "0.7.0")
+        self.assertEqual(claude_manifest.get("version"), "0.8.0")
         skill_files = sorted((REPO_ROOT / "skills").glob("*/SKILL.md"))
         self.assertEqual(len(skill_files), 15)
 
@@ -282,7 +283,7 @@ class CodexPluginInstallTest(unittest.TestCase):
                 if isinstance(plugin, dict) and plugin.get("name") == "code-craft"
             ]
             self.assertEqual(len(installed), 1)
-            self.assertEqual(installed[0].get("version"), "0.7.0")
+            self.assertEqual(installed[0].get("version"), "0.8.0")
 
             removed = self._run(codex_home, "remove", "code-craft@code-craft")
             self.assertIn("code-craft", json.dumps(removed))

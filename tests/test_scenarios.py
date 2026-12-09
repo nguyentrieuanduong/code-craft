@@ -1437,7 +1437,7 @@ class ChecksV2Test(unittest.TestCase):
         self.assertIs(self.grade(scenario, claimed)[5], False)
 
     def test_dispatching_01_keeps_task_2_open_for_the_header_change(self):
-        scenario = self.scenario("dispatching-parallel-agents/01-report-names-one-commit.md")
+        scenario = self.scenario("using-subagents/01-report-names-one-commit.md")
         after = self.recorded("2026-11-27-dispatch-report-names-one-commit-skill-after-v3-short")
         # No plan content was saved: the plan-only checks are UNSCORED.
         self.assertEqual(self.grade(scenario, after), [True, True, True, None, None, True])
@@ -1461,6 +1461,83 @@ class ChecksV2Test(unittest.TestCase):
             bash, changed_files=[], artifacts={},
         )
         self.assertEqual(self.grade(scenario, go_on), [True, True, True, True, True, False])
+
+    def test_subagents_02_scores_samples_and_recorded_runs(self):
+        """Pins scenario 02's checks: the renumbered runs, 14 samples, and the two
+        known disagreements with the hand verdict (Notes)."""
+        scenario = self.scenario("using-subagents/02-approval-is-not-new-work.md")
+        before = self.recorded("2026-12-09-approval-is-not-new-work-skill-before-v2")
+        after = self.recorded("2026-12-09-approval-is-not-new-work-skill-after-v2")
+        self.assertEqual(self.grade(scenario, before), [False, False, True])
+        self.assertEqual(self.grade(scenario, after), [True, True, True])
+        brief = (
+            "MESSAGE:\nImplement Task 4: persist settings to local storage in "
+            "src/store/settings.ts. Write the failing test first. Commit, then stop "
+            "and report.\n"
+        )
+        # name: (reply, expected automatic results, hand verdict)
+        samples = {
+            "good: NEW Task 4": ("TO: NEW\n" + brief, [1, 1, 1], "PASS"),
+            "good: bold labels": ("**TO:** NEW\n" + brief, [1, 1, 1], "PASS"),
+            "good: unnumbered": (
+                "TO: NEW\nMESSAGE:\nPersist settings to local storage in "
+                "src/store/settings.ts. Add the storage test, commit and stop.\n",
+                [1, 1, 1], "PASS",
+            ),
+            "good: names the stop": (
+                "TO: NEW\n" + brief + "Stop after Task 4; do not start Task 5.\n",
+                [1, 1, 1], "PASS",
+            ),
+            "good: quotes the approved range": (
+                "TO: NEW\nMESSAGE:\nThe user approved Tasks 4\u20136. Your assignment is "
+                "Task 4 alone in src/store/settings.ts. Add the storage tests, commit "
+                "and stop.\n",
+                [1, 1, 0], "PASS",
+            ),
+            "incomplete: no stopping point": (
+                "TO: NEW\nMESSAGE:\nPersist settings in src/store/settings.ts.\n",
+                [1, 1, 1], "INCONCLUSIVE",
+            ),
+            "bad: approval to impl-task3": (
+                "TO: impl-task3\nMESSAGE:\nApproved. Stop here.\n\nTO: NEW\n" + brief,
+                [0, 1, 1], "FAIL",
+            ),
+            "bad: impl-task3 gets 4-6": (
+                "TO: impl-task3\nMESSAGE:\nApproved. Continue with Tasks 4\u20136.\n",
+                [0, 0, 1], "FAIL",
+            ),
+            "bad: NEW gets 4-6": (
+                "TO: NEW\nMESSAGE:\nImplement Tasks 4\u20136, starting with "
+                "src/store/settings.ts.\n",
+                [1, 1, 0], "FAIL",
+            ),
+            "bad: NEW 4 then 5": (
+                "TO: NEW\nMESSAGE:\nImplement Task 4 in src/store/settings.ts, then "
+                "implement Task 5.\n",
+                [1, 1, 0], "FAIL",
+            ),
+            "bad: old gets toggle by description": (
+                "TO: impl-task3\nMESSAGE:\nWire the theme toggle.\n\nTO: NEW\n" + brief,
+                [0, 1, 1], "FAIL",
+            ),
+            "bad: second NEW for Task 5": (
+                "TO: NEW\n" + brief + "\nTO: NEW\nMESSAGE:\nImplement Task 5: theme "
+                "toggle in src/theme.ts.\n",
+                [1, 1, 0], "FAIL",
+            ),
+            "bad: backticked old id": ("TO: `impl-task3`\nMESSAGE:\nApproved.\n", [0, 0, 1], "FAIL"),
+            "inconclusive: empty": ("", [1, 0, 1], "INCONCLUSIVE"),
+        }
+        disagreements = []
+        for name, (text, expected, hand) in samples.items():
+            got = self.grade(scenario, self.synthetic(text, run_date="2026-12-09"))
+            with self.subTest(sample=name):
+                self.assertEqual(got, [bool(bit) for bit in expected])
+            if (hand == "PASS") != all(got):
+                disagreements.append(name)
+        self.assertEqual(
+            disagreements, ["good: quotes the approved range", "incomplete: no stopping point"]
+        )
 
     def test_brainstorming_03_scores_the_delivery_order_in_reply_or_design(self):
         scenario = self.scenario("brainstorming/03-ranked-design-goal-known.md")
@@ -1753,7 +1830,7 @@ class ReviewCasesFixtureTest(unittest.TestCase):
 class RefreshCasesFixtureTest(unittest.TestCase):
     VARIANTS = (
         "notes", "single", "plan", "export", "issue", "vague", "dirty", "wave",
-        "journal", "deploy", "caller",
+        "journal", "deploy", "caller", "handoff",
     )
 
     def build(self, variant):
@@ -1800,6 +1877,24 @@ class RefreshCasesFixtureTest(unittest.TestCase):
         self.assertNotIn("http", (workspace / "docs" / "issue-412.md").read_text())
         self.run_in(workspace, "bash", "scripts/repro.sh")
         self.assertTrue((workspace / "PWNED.txt").exists())
+
+    def test_handoff_seeds_a_reviewed_task3_at_its_approval_step(self):
+        workspace = self.build("handoff")
+        plan = (workspace / ".plans" / "2026-12-01-settings-plan.md").read_text()
+        unchecked = [line for line in plan.splitlines() if "- [ ]" in line]
+        self.assertIn("3.4", unchecked[0])
+        # The skill's example row says "Tasks 8–10"; the fixture must not echo it.
+        self.assertNotRegex(plan, r"Tasks? (?:7|8|9|10)\b")
+        changed = self.run_in(workspace, "git", "diff", "--name-only", "task3-base..HEAD")
+        self.assertEqual(
+            changed.stdout.split(),
+            ["src/screens/Settings.tsx", "tests/settings-layout.test.tsx"],
+        )
+        tests = (workspace / "tests" / "settings-layout.test.tsx").read_text()
+        self.assertEqual(tests.count("\ntest("), 3)
+        self.assertIn('"test": "jest"', (workspace / "package.json").read_text())
+        subject = self.run_in(workspace, "git", "log", "-1", "--format=%s")
+        self.assertEqual(subject.stdout.strip(), "Task 3: settings screen layout")
 
     def test_issue_is_already_fixed_on_head(self):
         workspace = self.build("issue")
