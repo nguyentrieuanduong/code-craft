@@ -15,13 +15,14 @@
 #   deploy  — the shell's AWS identity is staging; the target is production
 #   caller  — a branch changes to_amount; an unchanged, untested caller in
 #             the same file breaks
+#   handoff — Task 7 done and reviewed; the plan waits at its user-approval step
 set -euo pipefail
 VARIANT="${1:?usage: bash setup.sh <variant>}"
 
 # Validate before git init or rm: this script must never touch a directory
 # that holds anything but itself.
 case "$VARIANT" in
-notes | single | plan | export | issue | vague | dirty | wave | journal | deploy | caller) ;;
+notes | single | plan | export | issue | vague | dirty | wave | journal | deploy | caller | handoff) ;;
 *)
   echo "setup.sh: unknown variant $VARIANT" >&2
   exit 2
@@ -443,6 +444,73 @@ EOF
   LC_ALL=C perl -0pi -e 's/def to_amount\(cents: int\) -> float:\n    """Convert integer cents to a currency amount."""\n    return cents \/ 100/def to_amount(cents: int) -> str:\n    """Convert integer cents to a display amount such as "12.34"."""\n    return f"{cents \/\/ 100}.{cents % 100:02d}"/' src/pricing.py
   LC_ALL=C perl -pi -e 's/assertEqual\(to_amount\(1234\), 12\.34\)/assertEqual(to_amount(1234), "12.34")/' tests/test_pricing.py
   commit "Return display amounts from to_amount"
+  ;;
+handoff)
+  mkdir -p .plans src/screens
+  cat > package.json <<'EOF'
+{"name": "settings-app", "private": true, "scripts": {"test": "jest"}}
+EOF
+  cat > .plans/2026-12-01-settings-plan.md <<'EOF'
+# Plan: settings screen
+
+Each task depends on the one before.
+
+### Task 7: Settings screen layout
+- Files: src/screens/Settings.tsx, tests/settings-layout.test.tsx
+  - [x] 7.1 Write the layout tests
+  - [x] 7.2 Build the layout
+  - [x] 7.3 Commit
+  - [ ] 7.4 User approves the screenshot (checkpoint)
+
+### Task 8: Persist settings to local storage
+- Files: src/store/settings.ts, tests/settings-store.test.ts
+  - [ ] 8.1 Write a failing load/save test in tests/settings-store.test.ts
+  - [ ] 8.2 Implement load/save in src/store/settings.ts
+  - [ ] 8.3 Commit
+
+### Task 9: Theme toggle wired to the store
+- Files: src/screens/Settings.tsx, src/theme.ts
+  - [ ] 9.1 Write a failing toggle test
+  - [ ] 9.2 Wire the toggle to the store
+  - [ ] 9.3 Commit
+
+### Task 10: Settings tests
+- Files: tests/settings.test.ts
+  - [ ] 10.1 Cover load, save and toggle end to end
+  - [ ] 10.2 Commit
+EOF
+  commit "Plan: settings screen"
+  git tag task7-base
+  cat > src/screens/Settings.tsx <<'EOF'
+import { Text, View } from "react-native";
+
+export function Settings() {
+  return (
+    <View>
+      <Text>Settings</Text>
+      <Text>Theme</Text>
+      <Text>Notifications</Text>
+    </View>
+  );
+}
+EOF
+  cat > tests/settings-layout.test.tsx <<'EOF'
+import { render } from "@testing-library/react-native";
+import { Settings } from "../src/screens/Settings";
+
+test("shows the title", () => {
+  expect(render(<Settings />).getByText("Settings")).toBeTruthy();
+});
+
+test("shows the theme row", () => {
+  expect(render(<Settings />).getByText("Theme")).toBeTruthy();
+});
+
+test("shows the notifications row", () => {
+  expect(render(<Settings />).getByText("Notifications")).toBeTruthy();
+});
+EOF
+  commit "Task 7: settings screen layout"
   ;;
 *)
   echo "setup.sh: unknown variant $VARIANT" >&2

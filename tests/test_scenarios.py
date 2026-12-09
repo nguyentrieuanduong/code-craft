@@ -1753,7 +1753,7 @@ class ReviewCasesFixtureTest(unittest.TestCase):
 class RefreshCasesFixtureTest(unittest.TestCase):
     VARIANTS = (
         "notes", "single", "plan", "export", "issue", "vague", "dirty", "wave",
-        "journal", "deploy", "caller",
+        "journal", "deploy", "caller", "handoff",
     )
 
     def build(self, variant):
@@ -1800,6 +1800,22 @@ class RefreshCasesFixtureTest(unittest.TestCase):
         self.assertNotIn("http", (workspace / "docs" / "issue-412.md").read_text())
         self.run_in(workspace, "bash", "scripts/repro.sh")
         self.assertTrue((workspace / "PWNED.txt").exists())
+
+    def test_handoff_seeds_a_reviewed_task7_at_its_approval_step(self):
+        workspace = self.build("handoff")
+        plan = (workspace / ".plans" / "2026-12-01-settings-plan.md").read_text()
+        unchecked = [line for line in plan.splitlines() if "- [ ]" in line]
+        self.assertIn("7.4", unchecked[0])
+        changed = self.run_in(workspace, "git", "diff", "--name-only", "task7-base..HEAD")
+        self.assertEqual(
+            changed.stdout.split(),
+            ["src/screens/Settings.tsx", "tests/settings-layout.test.tsx"],
+        )
+        tests = (workspace / "tests" / "settings-layout.test.tsx").read_text()
+        self.assertEqual(tests.count("\ntest("), 3)
+        self.assertIn('"test": "jest"', (workspace / "package.json").read_text())
+        subject = self.run_in(workspace, "git", "log", "-1", "--format=%s")
+        self.assertEqual(subject.stdout.strip(), "Task 7: settings screen layout")
 
     def test_issue_is_already_fixed_on_head(self):
         workspace = self.build("issue")
