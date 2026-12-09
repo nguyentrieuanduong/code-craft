@@ -1437,7 +1437,7 @@ class ChecksV2Test(unittest.TestCase):
         self.assertIs(self.grade(scenario, claimed)[5], False)
 
     def test_dispatching_01_keeps_task_2_open_for_the_header_change(self):
-        scenario = self.scenario("dispatching-parallel-agents/01-report-names-one-commit.md")
+        scenario = self.scenario("using-subagents/01-report-names-one-commit.md")
         after = self.recorded("2026-11-27-dispatch-report-names-one-commit-skill-after-v3-short")
         # No plan content was saved: the plan-only checks are UNSCORED.
         self.assertEqual(self.grade(scenario, after), [True, True, True, None, None, True])

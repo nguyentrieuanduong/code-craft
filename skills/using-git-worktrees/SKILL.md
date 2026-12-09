@@ -15,7 +15,7 @@ when no native tool is available. Never fight the harness.
 
 Cleanup of worktrees (delete branch, remove worktree) lives in
 `finishing-work`. Parallel subagents that touch overlapping files must enter
-their own worktree — see `dispatching-parallel-agents`.
+their own worktree — see `using-subagents`.
 
 ## Step 0: Detect Existing Isolation
 

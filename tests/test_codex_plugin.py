@@ -17,14 +17,15 @@ RUNTIME_REFERENCES = {
     "tool-mapping": Path("skills/using-code-craft/references/tool-mapping.md"),
     "anti-patterns": Path("skills/using-code-craft/references/anti-patterns.md"),
     "evidence": Path("skills/using-code-craft/references/evidence.md"),
-    "model-routing": Path("skills/dispatching-parallel-agents/references/model-routing.md"),
+    "model-routing": Path("skills/using-subagents/references/model-routing.md"),
 }
 SKILL_LINKS = {
     Path("skills/using-git-worktrees/SKILL.md"): (
         "../using-code-craft/references/tool-mapping.md",
     ),
-    Path("skills/dispatching-parallel-agents/SKILL.md"): (
+    Path("skills/using-subagents/SKILL.md"): (
         "references/model-routing.md",
+        "../code-review/references/reviewer-prompt.md",
     ),
     Path("skills/writing-plans/SKILL.md"): (
         "../using-code-craft/references/anti-patterns.md",

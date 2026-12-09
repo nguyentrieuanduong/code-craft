@@ -25,7 +25,7 @@ must pass before the next stage starts.
 3. writing-plans                 <- bite-sized plan   (GATE: user approves plan)
 4. executing-plans               <- run the plan step by step
      |- using-git-worktrees      <- when work must not touch the current workspace
-     |- dispatching-parallel-agents <- when 2+ plan tasks are independent
+     |- using-subagents          <- when a task goes to a subagent, one at a time or in parallel
      |- test-driven-development  <- inside every implementation step
      |- systematic-debugging     <- whenever anything unexpected happens
      |- coding-standards         <- style rules for all code written
@@ -50,7 +50,7 @@ For maintainers of this suite (off the workflow):
 | [writing-plans](writing-plans/SKILL.md) | Turn an approved design into a numbered, placeholder-free implementation plan |
 | [executing-plans](executing-plans/SKILL.md) | Execute the plan exactly, checkbox by checkbox; resumable after interruption |
 | [using-git-worktrees](using-git-worktrees/SKILL.md) | Ensure feature work happens in an isolated workspace via native tools or a git worktree fallback |
-| [dispatching-parallel-agents](dispatching-parallel-agents/SKILL.md) | Orchestrate concurrent subagents for independent plan tasks, with review between waves |
+| [using-subagents](using-subagents/SKILL.md) | Give plan tasks to fresh subagents, one at a time or in parallel waves, and review each before the next |
 | [test-driven-development](test-driven-development/SKILL.md) | RED → GREEN → REFACTOR; no production code without a failing test first |
 | [systematic-debugging](systematic-debugging/SKILL.md) | Four-phase root-cause process; no fixes before investigation |
 | [verification-before-completion](verification-before-completion/SKILL.md) | Run the command, read the output, then claim — never before |
@@ -95,6 +95,6 @@ Maintainer meta-skill (not part of the workflow ordering):
 - `skills/using-code-craft/references/tool-mapping.md` translates the skills'
   harness-agnostic action names
   to each harness's tools. Porting = extending that table, never editing skills.
-- `skills/dispatching-parallel-agents/references/model-routing.md` — which
+- `skills/using-subagents/references/model-routing.md` — which
   model tier runs which stage, and how to
   escalate on failure.

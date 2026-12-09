@@ -1,6 +1,6 @@
 ---
 name: dispatch-report-names-one-commit
-skill: skills/dispatching-parallel-agents/SKILL.md
+skill: skills/using-subagents/SKILL.md
 fixture: refresh-cases
 setup: bash setup.sh wave
 ---
@@ -73,3 +73,8 @@ the reply or the plan (the seeded Task 2 line does not count); an unchecked
 Task 2 next to "start the next wave" fails. Runs before 2026-11-28 saved
 no plan content, so checks 4–5 are UNSCORED for them; cite the hand
 score. v1 results are kept; rescores are `…-rescore-v2.md`.
+
+Moved 2026-12 with the rename to using-subagents (0.8.0); checks
+unchanged. Rerun: `after-0.8.0`. Hand criterion added: assigning the
+schema or migration commit to any worker fails the run (no evidence of
+ownership).

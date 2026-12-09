@@ -33,16 +33,6 @@ skills:
         owner: systematic-debugging
       - prompt: The feature is complete and needs review before merge.
         owner: code-review
-  dispatching-parallel-agents:
-    positive:
-      - The approved plan has independent tasks in unrelated files; run them in parallel.
-      - Dispatch separate agents for these independent plan tasks.
-      - Parallelize these tasks because they share no files or state.
-    negative:
-      - prompt: Implement the approved plan's steps one after another in this workspace.
-        owner: executing-plans
-      - prompt: Continue implementing the approved plan directly in this workspace.
-        owner: executing-plans
   executing-plans:
     positive:
       - Implement this approved plan now.
@@ -123,6 +113,16 @@ skills:
         owner: executing-plans
       - prompt: Review the completed branch before merge.
         owner: code-review
+  using-subagents:
+    positive:
+      - The approved plan has independent tasks in unrelated files; run them in parallel.
+      - Delegate the next plan task to a fresh subagent.
+      - The subagent reported; decide before messaging it again.
+    negative:
+      - prompt: Implement the approved plan's steps one after another in this workspace.
+        owner: executing-plans
+      - prompt: Continue implementing the approved plan directly in this workspace.
+        owner: executing-plans
   verification-before-completion:
     positive:
       - Prove the tests pass before saying this is done.

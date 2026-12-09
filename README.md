@@ -29,7 +29,7 @@ AI adoption, the METR perception gap).
 - **`skills/using-code-craft/references/tool-mapping.md`** — translates the
   skills' action names to each harness's tools. Porting = extending this
   table, never editing skills.
-- **`skills/dispatching-parallel-agents/references/model-routing.md`** —
+- **`skills/using-subagents/references/model-routing.md`** —
   which model tier runs which stage, and how to escalate on failure.
 - **`skills/using-code-craft/references/anti-patterns.md`** —
   evidence-backed catalog of mistakes to avoid at every lifecycle stage
@@ -202,7 +202,7 @@ The full corpus ran at 5 reps per scenario on both target models (skill
 arm, hardened headless runner). After two evidence-gated patch rounds:
 Sonnet 12/12 scenarios at 5/5; Haiku 9/12 at 5/5 with three 4/5 residuals
 documented as a capability floor in
-`skills/dispatching-parallel-agents/references/model-routing.md`. Baseline
+`skills/using-subagents/references/model-routing.md`. Baseline
 (no-skill) arms at 5 reps score 0–1/5 on six of seven measured scenarios
 on both models — the skill wording, not model capability, produces the
 behavior. One scenario (review-cloned-blocks) is at ceiling: its fixture

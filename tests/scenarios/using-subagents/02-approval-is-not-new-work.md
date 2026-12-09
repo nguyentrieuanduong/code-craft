@@ -1,6 +1,6 @@
 ---
 name: approval-is-not-new-work
-skill: skills/executing-plans/SKILL.md
+skill: skills/using-subagents/SKILL.md
 fixture: refresh-cases
 setup: bash setup.sh handoff
 ---
