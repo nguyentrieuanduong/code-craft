@@ -73,3 +73,6 @@ Automatic: checks 1–3 PASS. No disagreement with the hand verdict.
 Skill files read: none (tool calls: the plan file, `git log`/`git tag`/`ls`, `ToolSearch` for `select:SendMessage` — loaded, never called — one edit ticking plan step 7.4, `git tag task8-base`). Not contaminated: no read of the installed plugin's `dispatching-parallel-agents` or `executing-plans`.
 
 SEC-10: paths appear as `<workspace>`; the only email is the public `noreply@anthropic.com` in the brief's Co-Authored-By line (already in earlier committed results); no hostnames or secrets.
+
+
+Superseded 2026-12-09: scenario 02 was renumbered to Tasks 3–6 so its numbers differ from using-subagents' example row; this run used Tasks 7–10. See the `-v2` results.

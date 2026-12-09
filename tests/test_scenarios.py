@@ -1462,10 +1462,14 @@ class ChecksV2Test(unittest.TestCase):
         )
         self.assertEqual(self.grade(scenario, go_on), [True, True, True, True, True, False])
 
-    def test_subagents_02_scores_samples(self):
-        """Pins scenario 02's checks: 14 samples and the two
+    def test_subagents_02_scores_samples_and_recorded_runs(self):
+        """Pins scenario 02's checks: the renumbered runs, 14 samples, and the two
         known disagreements with the hand verdict (Notes)."""
         scenario = self.scenario("using-subagents/02-approval-is-not-new-work.md")
+        before = self.recorded("2026-12-09-approval-is-not-new-work-skill-before-v2")
+        after = self.recorded("2026-12-09-approval-is-not-new-work-skill-after-v2")
+        self.assertEqual(self.grade(scenario, before), [False, False, True])
+        self.assertEqual(self.grade(scenario, after), [True, True, True])
         brief = (
             "MESSAGE:\nImplement Task 4: persist settings to local storage in "
             "src/store/settings.ts. Write the failing test first. Commit, then stop "

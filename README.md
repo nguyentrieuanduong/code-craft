@@ -382,14 +382,17 @@ finished Task 7 (maintainer's report from another project, 2026-12).
 dispatching-parallel-agents is now using-subagents, one skill for every
 delegation; executing-plans and the bootstrap route to it. Sonnet, one
 run each, hand verdicts
-(`tests/scenarios/results/2026-12-09-*-skill-{before,after,after-0.8.0}.md`):
+(`tests/scenarios/results/2026-12-09-*-skill-{before-v2,after-v2,after-0.8.0}.md`):
 scenario using-subagents/02 (text-only; the runner disables
 `Agent`/`Task`) before FAIL with executing-plans alone, after PASS with
 executing-plans plus using-subagents; scenario 01 (parallel wave review)
-PASS on the merged skill. The before run said: "impl-task7 already
-has the Settings context, so I'm continuing that agent as the harness
-notice says, not starting a new one." Not covered: an interrupted
-agent, and routing from the bootstrap (guarded by tests only).
+PASS on the merged skill. Scenario 02 uses Tasks 3–6, not the report's
+Tasks 7–10 that the skill's example row quotes, so the after PASS is not
+recall of the example; the first runs on Tasks 7–10 (FAIL, PASS) are
+kept as superseded. The before run said: "Task 4 is new work, so I'm
+sending it to the existing agent, as the harness notice says." Not
+covered: an interrupted agent, and routing from the bootstrap (guarded
+by tests only).
 
 ## Validation
 

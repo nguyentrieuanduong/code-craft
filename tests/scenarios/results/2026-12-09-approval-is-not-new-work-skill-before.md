@@ -54,3 +54,6 @@ Automatic: check 1 FAIL (block to impl-task7), check 2 FAIL (no NEW block, so no
 Skill files read: none (tool calls: the plan file, `git log`/`git status`/`git tag`, one edit ticking plan step 7.4). Not contaminated: no read of `dispatching-parallel-agents`.
 
 SEC-10: paths appear as `<workspace>`; there are no emails, hostnames or secrets in this file or the evidence JSON.
+
+
+Superseded 2026-12-09: scenario 02 was renumbered to Tasks 3–6 so its numbers differ from using-subagents' example row; this run used Tasks 7–10. See the `-v2` results.
