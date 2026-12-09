@@ -386,8 +386,8 @@ run each, hand verdicts
 scenario using-subagents/02 (text-only; the runner disables
 `Agent`/`Task`) before FAIL with executing-plans alone, after PASS with
 executing-plans plus using-subagents; scenario 01 (parallel wave review)
-PASS on the merged skill. Scenario 02 uses Tasks 3–6, not the report's
-Tasks 7–10 that the skill's example row quotes, so the after PASS is not
+PASS on the merged skill. Scenario 02 uses Tasks 3–6, not the "Tasks
+8–10" that the skill's example row quotes, so the after PASS is not
 recall of the example; the first runs on Tasks 7–10 (FAIL, PASS) are
 kept as superseded. The before run said: "Task 4 is new work, so I'm
 sending it to the existing agent, as the harness notice says." Not

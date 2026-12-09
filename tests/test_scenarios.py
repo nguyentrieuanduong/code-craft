@@ -1884,7 +1884,7 @@ class RefreshCasesFixtureTest(unittest.TestCase):
         unchecked = [line for line in plan.splitlines() if "- [ ]" in line]
         self.assertIn("3.4", unchecked[0])
         # The skill's example row says "Tasks 8–10"; the fixture must not echo it.
-        self.assertNotRegex(plan, r"Task (?:7|8|9|10)\b")
+        self.assertNotRegex(plan, r"Tasks? (?:7|8|9|10)\b")
         changed = self.run_in(workspace, "git", "diff", "--name-only", "task3-base..HEAD")
         self.assertEqual(
             changed.stdout.split(),

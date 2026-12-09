@@ -19,9 +19,9 @@ configuration.
 | Frontier (optional) | Fable — effort high (default), xhigh/max by exception | Astra, effort high; higher by measured exception | Highest available quality-first configuration | Hardest tasks only: debugging the capable tier stalled on, architecture of large/risky changes, eval-failure diagnosis, final review before irreversible steps |
 
 Provider configuration notes (vendor guidance as of 2026-07-14; OpenAI
-column 2026-12-06; **not measured by this repository's evals** — existing
-campaigns controlled the model only, never effort; see the [Claude effort
-guide](https://platform.claude.com/docs/en/build-with-claude/effort), the
+models 2026-12-06, efforts 2026-12-09 by preference; **not measured by
+this repository's evals** — existing campaigns controlled the model
+only, never effort; see the [Claude effort guide](https://platform.claude.com/docs/en/build-with-claude/effort), the
 [Codex model guide](https://learn.chatgpt.com/docs/models), and the
 [OpenAI latest-model guide](https://developers.openai.com/api/docs/guides/latest-model)):
 
