@@ -1,10 +1,9 @@
 ---
 name: using-git-worktrees
 description: >-
-  Use when starting feature work or executing a plan that must not touch the
-  current workspace, or when parallel subagents write to overlapping files —
-  ensures an isolated workspace exists via native tools or a git worktree
-  fallback.
+  Use when starting feature work, executing a plan, or dispatching parallel
+  subagents that must not touch the current workspace — ensures an isolated
+  workspace exists via native tools or a git worktree fallback.
 ---
 
 # Using Git Worktrees
@@ -14,8 +13,8 @@ then use native worktree tools, and fall back to manual git worktrees only
 when no native tool is available. Never fight the harness.
 
 Cleanup of worktrees (delete branch, remove worktree) lives in
-`finishing-work`. Parallel subagents that touch overlapping files must enter
-their own worktree — see `using-subagents`.
+`finishing-work`. Tasks that share files never run in parallel — see the
+independence test in `using-subagents`.
 
 ## Step 0: Detect Existing Isolation
 

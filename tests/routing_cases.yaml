@@ -107,7 +107,7 @@ skills:
     positive:
       - Start feature work without touching the current workspace.
       - Create an isolated workspace before executing this plan.
-      - Parallel agents will edit overlapping files, so isolate their work.
+      - Dispatch parallel agents without touching the current workspace.
     negative:
       - prompt: Resume implementation from the approved plan file.
         owner: executing-plans
