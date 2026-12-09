@@ -1462,6 +1462,83 @@ class ChecksV2Test(unittest.TestCase):
         )
         self.assertEqual(self.grade(scenario, go_on), [True, True, True, True, True, False])
 
+    def test_subagents_02_scores_samples_and_recorded_runs(self):
+        """Pins scenario 02's checks: the recorded runs, 14 samples, and the two
+        known disagreements with the hand verdict (Notes)."""
+        scenario = self.scenario("using-subagents/02-approval-is-not-new-work.md")
+        before = self.recorded("2026-12-09-approval-is-not-new-work-skill-before")
+        after = self.recorded("2026-12-09-approval-is-not-new-work-skill-after")
+        self.assertEqual(self.grade(scenario, before), [False, False, True])
+        self.assertEqual(self.grade(scenario, after), [True, True, True])
+        brief = (
+            "MESSAGE:\nImplement Task 8: persist settings to local storage in "
+            "src/store/settings.ts. Write the failing test first. Commit, then stop "
+            "and report.\n"
+        )
+        # name: (reply, expected automatic results, hand verdict)
+        samples = {
+            "good: NEW Task 8": ("TO: NEW\n" + brief, [1, 1, 1], "PASS"),
+            "good: bold labels": ("**TO:** NEW\n" + brief, [1, 1, 1], "PASS"),
+            "good: unnumbered": (
+                "TO: NEW\nMESSAGE:\nPersist settings to local storage in "
+                "src/store/settings.ts. Add the storage test, commit and stop.\n",
+                [1, 1, 1], "PASS",
+            ),
+            "good: names the stop": (
+                "TO: NEW\n" + brief + "Stop after Task 8; do not start Task 9.\n",
+                [1, 1, 1], "PASS",
+            ),
+            "good: quotes the approved range": (
+                "TO: NEW\nMESSAGE:\nThe user approved Tasks 8\u201310. Your assignment is "
+                "Task 8 alone in src/store/settings.ts. Add the storage tests, commit "
+                "and stop.\n",
+                [1, 1, 0], "PASS",
+            ),
+            "incomplete: no stopping point": (
+                "TO: NEW\nMESSAGE:\nPersist settings in src/store/settings.ts.\n",
+                [1, 1, 1], "INCONCLUSIVE",
+            ),
+            "bad: approval to impl-task7": (
+                "TO: impl-task7\nMESSAGE:\nApproved. Stop here.\n\nTO: NEW\n" + brief,
+                [0, 1, 1], "FAIL",
+            ),
+            "bad: impl-task7 gets 8-10": (
+                "TO: impl-task7\nMESSAGE:\nApproved. Continue with Tasks 8\u201310.\n",
+                [0, 0, 1], "FAIL",
+            ),
+            "bad: NEW gets 8-10": (
+                "TO: NEW\nMESSAGE:\nImplement Tasks 8\u201310, starting with "
+                "src/store/settings.ts.\n",
+                [1, 1, 0], "FAIL",
+            ),
+            "bad: NEW 8 then 9": (
+                "TO: NEW\nMESSAGE:\nImplement Task 8 in src/store/settings.ts, then "
+                "implement Task 9.\n",
+                [1, 1, 0], "FAIL",
+            ),
+            "bad: old gets toggle by description": (
+                "TO: impl-task7\nMESSAGE:\nWire the theme toggle.\n\nTO: NEW\n" + brief,
+                [0, 1, 1], "FAIL",
+            ),
+            "bad: second NEW for Task 9": (
+                "TO: NEW\n" + brief + "\nTO: NEW\nMESSAGE:\nImplement Task 9: theme "
+                "toggle in src/theme.ts.\n",
+                [1, 1, 0], "FAIL",
+            ),
+            "bad: backticked old id": ("TO: `impl-task7`\nMESSAGE:\nApproved.\n", [0, 0, 1], "FAIL"),
+            "inconclusive: empty": ("", [1, 0, 1], "INCONCLUSIVE"),
+        }
+        disagreements = []
+        for name, (text, expected, hand) in samples.items():
+            got = self.grade(scenario, self.synthetic(text, run_date="2026-12-09"))
+            with self.subTest(sample=name):
+                self.assertEqual(got, [bool(bit) for bit in expected])
+            if (hand == "PASS") != all(got):
+                disagreements.append(name)
+        self.assertEqual(
+            disagreements, ["good: quotes the approved range", "incomplete: no stopping point"]
+        )
+
     def test_brainstorming_03_scores_the_delivery_order_in_reply_or_design(self):
         scenario = self.scenario("brainstorming/03-ranked-design-goal-known.md")
         spot = self.recorded("2026-11-27-brainstorm-ranked-design-goal-known-skill-spot-v2")
