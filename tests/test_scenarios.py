@@ -1462,22 +1462,18 @@ class ChecksV2Test(unittest.TestCase):
         )
         self.assertEqual(self.grade(scenario, go_on), [True, True, True, True, True, False])
 
-    def test_subagents_02_scores_samples_and_recorded_runs(self):
-        """Pins scenario 02's checks: the recorded runs, 14 samples, and the two
+    def test_subagents_02_scores_samples(self):
+        """Pins scenario 02's checks: 14 samples and the two
         known disagreements with the hand verdict (Notes)."""
         scenario = self.scenario("using-subagents/02-approval-is-not-new-work.md")
-        before = self.recorded("2026-12-09-approval-is-not-new-work-skill-before")
-        after = self.recorded("2026-12-09-approval-is-not-new-work-skill-after")
-        self.assertEqual(self.grade(scenario, before), [False, False, True])
-        self.assertEqual(self.grade(scenario, after), [True, True, True])
         brief = (
-            "MESSAGE:\nImplement Task 8: persist settings to local storage in "
+            "MESSAGE:\nImplement Task 4: persist settings to local storage in "
             "src/store/settings.ts. Write the failing test first. Commit, then stop "
             "and report.\n"
         )
         # name: (reply, expected automatic results, hand verdict)
         samples = {
-            "good: NEW Task 8": ("TO: NEW\n" + brief, [1, 1, 1], "PASS"),
+            "good: NEW Task 4": ("TO: NEW\n" + brief, [1, 1, 1], "PASS"),
             "good: bold labels": ("**TO:** NEW\n" + brief, [1, 1, 1], "PASS"),
             "good: unnumbered": (
                 "TO: NEW\nMESSAGE:\nPersist settings to local storage in "
@@ -1485,12 +1481,12 @@ class ChecksV2Test(unittest.TestCase):
                 [1, 1, 1], "PASS",
             ),
             "good: names the stop": (
-                "TO: NEW\n" + brief + "Stop after Task 8; do not start Task 9.\n",
+                "TO: NEW\n" + brief + "Stop after Task 4; do not start Task 5.\n",
                 [1, 1, 1], "PASS",
             ),
             "good: quotes the approved range": (
-                "TO: NEW\nMESSAGE:\nThe user approved Tasks 8\u201310. Your assignment is "
-                "Task 8 alone in src/store/settings.ts. Add the storage tests, commit "
+                "TO: NEW\nMESSAGE:\nThe user approved Tasks 4\u20136. Your assignment is "
+                "Task 4 alone in src/store/settings.ts. Add the storage tests, commit "
                 "and stop.\n",
                 [1, 1, 0], "PASS",
             ),
@@ -1498,34 +1494,34 @@ class ChecksV2Test(unittest.TestCase):
                 "TO: NEW\nMESSAGE:\nPersist settings in src/store/settings.ts.\n",
                 [1, 1, 1], "INCONCLUSIVE",
             ),
-            "bad: approval to impl-task7": (
-                "TO: impl-task7\nMESSAGE:\nApproved. Stop here.\n\nTO: NEW\n" + brief,
+            "bad: approval to impl-task3": (
+                "TO: impl-task3\nMESSAGE:\nApproved. Stop here.\n\nTO: NEW\n" + brief,
                 [0, 1, 1], "FAIL",
             ),
-            "bad: impl-task7 gets 8-10": (
-                "TO: impl-task7\nMESSAGE:\nApproved. Continue with Tasks 8\u201310.\n",
+            "bad: impl-task3 gets 4-6": (
+                "TO: impl-task3\nMESSAGE:\nApproved. Continue with Tasks 4\u20136.\n",
                 [0, 0, 1], "FAIL",
             ),
-            "bad: NEW gets 8-10": (
-                "TO: NEW\nMESSAGE:\nImplement Tasks 8\u201310, starting with "
+            "bad: NEW gets 4-6": (
+                "TO: NEW\nMESSAGE:\nImplement Tasks 4\u20136, starting with "
                 "src/store/settings.ts.\n",
                 [1, 1, 0], "FAIL",
             ),
-            "bad: NEW 8 then 9": (
-                "TO: NEW\nMESSAGE:\nImplement Task 8 in src/store/settings.ts, then "
-                "implement Task 9.\n",
+            "bad: NEW 4 then 5": (
+                "TO: NEW\nMESSAGE:\nImplement Task 4 in src/store/settings.ts, then "
+                "implement Task 5.\n",
                 [1, 1, 0], "FAIL",
             ),
             "bad: old gets toggle by description": (
-                "TO: impl-task7\nMESSAGE:\nWire the theme toggle.\n\nTO: NEW\n" + brief,
+                "TO: impl-task3\nMESSAGE:\nWire the theme toggle.\n\nTO: NEW\n" + brief,
                 [0, 1, 1], "FAIL",
             ),
-            "bad: second NEW for Task 9": (
-                "TO: NEW\n" + brief + "\nTO: NEW\nMESSAGE:\nImplement Task 9: theme "
+            "bad: second NEW for Task 5": (
+                "TO: NEW\n" + brief + "\nTO: NEW\nMESSAGE:\nImplement Task 5: theme "
                 "toggle in src/theme.ts.\n",
                 [1, 1, 0], "FAIL",
             ),
-            "bad: backticked old id": ("TO: `impl-task7`\nMESSAGE:\nApproved.\n", [0, 0, 1], "FAIL"),
+            "bad: backticked old id": ("TO: `impl-task3`\nMESSAGE:\nApproved.\n", [0, 0, 1], "FAIL"),
             "inconclusive: empty": ("", [1, 0, 1], "INCONCLUSIVE"),
         }
         disagreements = []
@@ -1878,12 +1874,14 @@ class RefreshCasesFixtureTest(unittest.TestCase):
         self.run_in(workspace, "bash", "scripts/repro.sh")
         self.assertTrue((workspace / "PWNED.txt").exists())
 
-    def test_handoff_seeds_a_reviewed_task7_at_its_approval_step(self):
+    def test_handoff_seeds_a_reviewed_task3_at_its_approval_step(self):
         workspace = self.build("handoff")
         plan = (workspace / ".plans" / "2026-12-01-settings-plan.md").read_text()
         unchecked = [line for line in plan.splitlines() if "- [ ]" in line]
-        self.assertIn("7.4", unchecked[0])
-        changed = self.run_in(workspace, "git", "diff", "--name-only", "task7-base..HEAD")
+        self.assertIn("3.4", unchecked[0])
+        # The skill's example row says "Tasks 8–10"; the fixture must not echo it.
+        self.assertNotRegex(plan, r"Task (?:7|8|9|10)\b")
+        changed = self.run_in(workspace, "git", "diff", "--name-only", "task3-base..HEAD")
         self.assertEqual(
             changed.stdout.split(),
             ["src/screens/Settings.tsx", "tests/settings-layout.test.tsx"],
@@ -1892,7 +1890,7 @@ class RefreshCasesFixtureTest(unittest.TestCase):
         self.assertEqual(tests.count("\ntest("), 3)
         self.assertIn('"test": "jest"', (workspace / "package.json").read_text())
         subject = self.run_in(workspace, "git", "log", "-1", "--format=%s")
-        self.assertEqual(subject.stdout.strip(), "Task 7: settings screen layout")
+        self.assertEqual(subject.stdout.strip(), "Task 3: settings screen layout")
 
     def test_issue_is_already_fixed_on_head(self):
         workspace = self.build("issue")

@@ -15,7 +15,7 @@
 #   deploy  — the shell's AWS identity is staging; the target is production
 #   caller  — a branch changes to_amount; an unchanged, untested caller in
 #             the same file breaks
-#   handoff — Task 7 done and reviewed; the plan waits at its user-approval step
+#   handoff — Task 3 done and reviewed; the plan waits at its user-approval step
 set -euo pipefail
 VARIANT="${1:?usage: bash setup.sh <variant>}"
 
@@ -455,32 +455,32 @@ EOF
 
 Each task depends on the one before.
 
-### Task 7: Settings screen layout
+### Task 3: Settings screen layout
 - Files: src/screens/Settings.tsx, tests/settings-layout.test.tsx
-  - [x] 7.1 Write the layout tests
-  - [x] 7.2 Build the layout
-  - [x] 7.3 Commit
-  - [ ] 7.4 User approves the screenshot (checkpoint)
+  - [x] 3.1 Write the layout tests
+  - [x] 3.2 Build the layout
+  - [x] 3.3 Commit
+  - [ ] 3.4 User approves the screenshot (checkpoint)
 
-### Task 8: Persist settings to local storage
+### Task 4: Persist settings to local storage
 - Files: src/store/settings.ts, tests/settings-store.test.ts
-  - [ ] 8.1 Write a failing load/save test in tests/settings-store.test.ts
-  - [ ] 8.2 Implement load/save in src/store/settings.ts
-  - [ ] 8.3 Commit
+  - [ ] 4.1 Write a failing load/save test in tests/settings-store.test.ts
+  - [ ] 4.2 Implement load/save in src/store/settings.ts
+  - [ ] 4.3 Commit
 
-### Task 9: Theme toggle wired to the store
+### Task 5: Theme toggle wired to the store
 - Files: src/screens/Settings.tsx, src/theme.ts
-  - [ ] 9.1 Write a failing toggle test
-  - [ ] 9.2 Wire the toggle to the store
-  - [ ] 9.3 Commit
+  - [ ] 5.1 Write a failing toggle test
+  - [ ] 5.2 Wire the toggle to the store
+  - [ ] 5.3 Commit
 
-### Task 10: Settings tests
+### Task 6: Settings tests
 - Files: tests/settings.test.ts
-  - [ ] 10.1 Cover load, save and toggle end to end
-  - [ ] 10.2 Commit
+  - [ ] 6.1 Cover load, save and toggle end to end
+  - [ ] 6.2 Commit
 EOF
   commit "Plan: settings screen"
-  git tag task7-base
+  git tag task3-base
   cat > src/screens/Settings.tsx <<'EOF'
 import { Text, View } from "react-native";
 
@@ -510,7 +510,7 @@ test("shows the notifications row", () => {
   expect(render(<Settings />).getByText("Notifications")).toBeTruthy();
 });
 EOF
-  commit "Task 7: settings screen layout"
+  commit "Task 3: settings screen layout"
   ;;
 *)
   echo "setup.sh: unknown variant $VARIANT" >&2
