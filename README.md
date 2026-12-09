@@ -373,6 +373,24 @@ judgment sits beside it, never in the count. Superseded prompts and the
 frozen brainstorming campaign files are rescored and marked, not
 release evidence.
 
+## Eval status (2026-12 using-subagents)
+
+A one-task-at-a-time run loads executing-plans, never
+dispatching-parallel-agents, so the root agent missed the one-job rule
+and sent "approved — continue with Tasks 8–10" to the agent that had
+finished Task 7 (maintainer's report from another project, 2026-12).
+dispatching-parallel-agents is now using-subagents, one skill for every
+delegation; executing-plans and the bootstrap route to it. Sonnet, one
+run each, hand verdicts
+(`tests/scenarios/results/2026-12-09-*-skill-{before,after,after-0.8.0}.md`):
+scenario using-subagents/02 (text-only; the runner disables
+`Agent`/`Task`) before FAIL with executing-plans alone, after PASS with
+executing-plans plus using-subagents; scenario 01 (parallel wave review)
+PASS on the merged skill. The before run said: "impl-task7 already
+has the Settings context, so I'm continuing that agent as the harness
+notice says, not starting a new one." Not covered: an interrupted
+agent, and routing from the bootstrap (guarded by tests only).
+
 ## Validation
 
 Install the pinned authoring dependency, then run the deterministic check:
