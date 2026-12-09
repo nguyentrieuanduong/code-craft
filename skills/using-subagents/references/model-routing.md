@@ -13,14 +13,14 @@ configuration.
 
 | Tier | Claude (example) | OpenAI/Codex (example) | Generic equivalent | Use for |
 |------|------------------|------------------------|--------------------|---------|
-| Cheap | Haiku — no effort control (4.5) | GPT-6 Luna (`gpt-6-luna`), effort high (Codex starting point) | Smallest/fastest qualified configuration | Mechanical plan steps with exact code blocks, formatting/import fixes, running tests, file exploration, transcription |
-| Standard | Sonnet — effort high (default) | GPT-6.1 Terra (`gpt-6.1-terra`), effort medium | Default tier | Implementing plan tasks, multi-file integration, refactors, reviewing small diffs |
-| Capable | Opus — effort xhigh for coding/agentic | GPT-6.2 Sol (`gpt-6.2-sol`), effort as the client selects | Largest routine reasoning tier | Brainstorming/architecture, writing plans, debugging after a cheap model stalled, final whole-branch review |
-| Frontier (optional) | Fable — effort high (default), xhigh/max by exception | GPT-6.2 Astra (`gpt-6.2-astra`), effort as the client selects; higher by measured exception | Highest available quality-first configuration | Hardest tasks only: debugging the capable tier stalled on, architecture of large/risky changes, eval-failure diagnosis, final review before irreversible steps |
+| Cheap | Haiku — no effort control (4.5) | Luna, effort high (Codex starting point) | Smallest/fastest qualified configuration | Mechanical plan steps with exact code blocks, formatting/import fixes, running tests, file exploration, transcription |
+| Standard | Sonnet — effort high (default) | Terra, effort medium | Default tier | Implementing plan tasks, multi-file integration, refactors, reviewing small diffs |
+| Capable | Opus — effort xhigh for coding/agentic | Sol, effort as the client selects | Largest routine reasoning tier | Brainstorming/architecture, writing plans, debugging after a cheap model stalled, final whole-branch review |
+| Frontier (optional) | Fable — effort high (default), xhigh/max by exception | Astra, effort as the client selects; higher by measured exception | Highest available quality-first configuration | Hardest tasks only: debugging the capable tier stalled on, architecture of large/risky changes, eval-failure diagnosis, final review before irreversible steps |
 
-Provider configuration notes (vendor guidance as of 2026-07-14; OpenAI column 2026-12-06; **not
-measured by this repository's evals** — existing campaigns controlled the
-model only, never effort; see the [Claude effort
+Provider configuration notes (vendor guidance as of 2026-07-14; OpenAI
+column 2026-12-06; **not measured by this repository's evals** — existing
+campaigns controlled the model only, never effort; see the [Claude effort
 guide](https://platform.claude.com/docs/en/build-with-claude/effort), the
 [Codex model guide](https://learn.chatgpt.com/docs/models), and the
 [OpenAI latest-model guide](https://developers.openai.com/api/docs/guides/latest-model)):
@@ -28,9 +28,9 @@ guide](https://platform.claude.com/docs/en/build-with-claude/effort), the
 - The effort values above are vendor-recommended starting points; on
   Sonnet, medium is a step-down candidate only after eval here. Haiku 4.5
   exposes no effort parameter.
-- Both providers ship a distinct frontier model: Claude Fable and
-  GPT-6.2 Astra (OpenAI: "for the most demanding tasks"; Codex: start
-  with the effort the client selects).
+- Both providers ship a distinct frontier model: Fable and Astra
+  (OpenAI: "for the most demanding tasks"; Codex: start with the effort
+  the client selects).
 - Multi-agent settings are orchestration, not a tier: OpenAI's Ultra
   delegates to subagents, and Claude Code's ultracode pairs xhigh with
   standing multi-agent permission. Route those by task independence, not
