@@ -14,6 +14,7 @@ skipping exactly these gates — read this before writing anything.
    behavior-shaping rule changes add one focused scenario and attach one
    before/after sample (two sequential model calls maximum). Multi-model or
    five-repetition campaigns are optional release evidence, never CI.
+   Run them on the model `tests/scenarios/README.md` "Test model" selects.
 
    When an intended skill or description change alters routing, update the
    affected routing case with a rationale in the commit describing the

@@ -81,6 +81,23 @@ python3 tests/scenarios/run.py --all --arm both --reps 5 --allow-many 130
 is capped at two calls unless numeric `--allow-many N` is at least the printed
 planned total.
 
+### Test model
+
+Skills must work on small models, not only on strong ones that behave well
+without them. Run scenarios on the available model closest in capability to
+the best open-weight model that runs on a 16 GB VRAM GPU at the time of the
+test.
+
+- Check again before each round of runs: compare both models on the same
+  version of an independent benchmark, and allow for the loss from the
+  quantization that fits 16 GB.
+- Pass the exact model ID, not an alias such as `sonnet`, so the result file
+  records what ran. Use the same model before and after.
+- A stronger model may add evidence but does not replace this run.
+- 2026-12-24: `claude-haiku-5-5`, the closest current Claude model. It is
+  still somewhat stronger than the open models that fit, so a pass is not
+  proof for them.
+
 Model-run caveats:
 
 - Focused and full runs need the `claude` CLI. The agent under test executes
