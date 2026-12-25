@@ -64,7 +64,9 @@ REDACTION_PATTERNS = (
 
 RESULTS_DIR = SCENARIOS_DIR / "results"
 NON_SCENARIO_DIRS = {"fixtures", "results", "__pycache__"}
-ALLOWED_TOOLS = "Bash,Read,Write,Edit,Glob,Grep"
+# `Write(*)` and `Edit(*)` approve only the workspace; the bare names approve
+# any path. Reads there need no approval.
+ALLOWED_TOOLS = "Bash,Write(*),Edit(*),Glob,Grep"
 # CLI built-ins that fire even without --allowedTools membership. Blocking
 # ExitPlanMode is what stops the harness from ending in plan mode with an
 # empty `result` event; blocking EnterPlanMode stops plan mode from starting
@@ -73,6 +75,26 @@ ALLOWED_TOOLS = "Bash,Read,Write,Edit,Glob,Grep"
 DISALLOWED_TOOLS = (
     "EnterPlanMode,ExitPlanMode,Agent,Task,WebFetch,WebSearch,NotebookEdit"
 )
+# Keep a run inside its workspace: a 2026-12-24 run wrote a log to the real
+# home folder, and another read the installed plugin's skill. The read block
+# leaves ~/.claude/plugins and ~/.claude/skills open, so deny them by name.
+# failIfUnavailable stops a run whose sandbox cannot start.
+INSTALLED_SKILL_DIRS = ("~/.claude/plugins", "~/.claude/skills")
+CONTAINMENT_SETTINGS = json.dumps({
+    "sandbox": {
+        "enabled": True,
+        "failIfUnavailable": True,
+        "allowUnsandboxedCommands": False,
+        "filesystem": {"denyRead": list(INSTALLED_SKILL_DIRS)},
+    },
+    "permissions": {
+        "blockReadsOutsideWorkingDirectories": True,
+        "blockWritesOutsideWorkingDirectories": True,
+        "deny": [f"Read({folder}/**)" for folder in INSTALLED_SKILL_DIRS],
+    },
+})
+INCONCLUSIVE = "inconclusive"
+INCONCLUSIVE_EXIT = 3
 SKILL_PREAMBLE = (
     "You must follow this skill exactly; it overrides your defaults:\n\n"
 )
@@ -236,6 +258,30 @@ def looks_rate_limited(final_text, stderr):
         RATE_LIMIT_MARKER.search(final_text or "")
         or RATE_LIMIT_MARKER.search(stderr or "")
     )
+
+
+def incomplete_reason(proc, final_text):
+    """Why a finished CLI process holds no gradable trial, or None."""
+    # Only the start: a long answer may discuss rate limits.
+    if looks_rate_limited(final_text[:200], proc.stderr):
+        return "rate limit reached"
+    result = None
+    for line in proc.stdout.splitlines():
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(event, dict) and event.get("type") == "result":
+            result = event
+    if result is None:
+        return "no result event"
+    if result.get("is_error") or result.get("subtype", "success") != "success":
+        return f"run ended with {result.get('subtype', 'an error')}"
+    if proc.returncode != 0:
+        return f"claude exited {proc.returncode}"
+    if not result.get("result"):
+        return "empty reply"
+    return None
 
 
 # ------------------------------------------------------------------- checks
@@ -1005,11 +1051,15 @@ def run_claude(scenario, workspace, skill_text, args):
         DISALLOWED_TOOLS,
         "--permission-mode",
         "acceptEdits",
+        "--settings",
+        CONTAINMENT_SETTINGS,
     ]
     if skill_text:
         cmd += ["--append-system-prompt", SKILL_PREAMBLE + skill_text]
     if args.model:
         cmd += ["--model", args.model]
+    if args.effort:
+        cmd += ["--effort", args.effort]
     env = os.environ.copy()
     if args.isolate:
         config_dir = Path(workspace) / ISOLATED_CONFIG_DIR
@@ -1165,6 +1215,7 @@ def write_result(scenario, arm, label, results, transcript, args, skill_file, wo
         "",
         f"- Date: {date}",
         f"- Model: {args.model or 'CLI default'}",
+        f"- Effort: {getattr(args, 'effort', None) or 'CLI default'}",
         f"- Skill file: {skill_file if arm == 'skill' else 'none (baseline)'}",
         f"- Scenario: {_repo_relative(scenario['path'])}",
         "",
@@ -1396,23 +1447,17 @@ def run_arm(scenario, arm, args, rep=None):
         try:
             proc = run_claude(scenario, workspace, skill_text, args)
         except subprocess.TimeoutExpired:
-            print(f"  [{arm}] TIMEOUT after {args.timeout}s — counted as failed")
-            proc = None
-        transcript = parse_transcript(proc.stdout if proc else "")
+            print(f"  [{arm}] INCONCLUSIVE: timeout after {args.timeout}s")
+            return INCONCLUSIVE
+        transcript = parse_transcript(proc.stdout)
+        reason = incomplete_reason(proc, transcript["final_text"])
+        if reason:
+            print(f"  [{arm}] INCONCLUSIVE: {reason}. {proc.stderr[:500]}")
+            return INCONCLUSIVE
         transcript["changed_files"] = changed_files(before, snapshot_files(workspace))
         transcript["artifacts"] = collect_artifacts(
             scenario["checks"], workspace, transcript["changed_files"]
         )
-        if proc and looks_rate_limited(
-            transcript["final_text"], proc.stderr
-        ):
-            print(
-                f"  [{arm}] RATE-LIMITED — aborting the rest of this batch. "
-                f"Re-run after the quota resets."
-            )
-            return "rate_limited"
-        if proc and proc.returncode != 0 and not transcript["tool_uses"]:
-            print(f"  claude exited {proc.returncode}: {proc.stderr[:500]}")
         results = [
             (check, evaluate_check(check, transcript, workspace))
             for check in scenario["checks"]
@@ -1469,6 +1514,11 @@ def main():
         "--label", help="suffix for result filenames, e.g. 'r3-edit'"
     )
     parser.add_argument("--model", help="model for the agent under test")
+    parser.add_argument(
+        "--effort",
+        choices=("low", "medium", "high", "xhigh", "max"),
+        help="effort level for the agent under test",
+    )
     parser.add_argument(
         "--reps",
         type=int,
@@ -1560,14 +1610,14 @@ def main():
 
     arms = ("baseline", "skill") if args.arm == "both" else (args.arm,)
     any_failed = False
-    rate_limited = False
+    stopped = False
     tally = []
     for scenario in scenarios:
-        if rate_limited:
+        if stopped:
             break
         print(f"{scenario['name']}:")
         for arm in arms:
-            if rate_limited:
+            if stopped:
                 break
             passes = 0
             reps_run = 0
@@ -1575,8 +1625,8 @@ def main():
                 outcome = run_arm(
                     scenario, arm, args, rep if args.reps > 1 else None
                 )
-                if outcome == "rate_limited":
-                    rate_limited = True
+                if outcome == INCONCLUSIVE:
+                    stopped = True
                     break
                 reps_run += 1
                 passes += int(outcome)
@@ -1587,8 +1637,9 @@ def main():
         for name, arm, passes, reps_run in tally:
             note = f" ({reps_run} ran)" if reps_run < args.reps else ""
             print(f"  {name} [{arm}] {passes}/{args.reps}{note}")
-    if rate_limited:
-        print("\nStopped early: rate limit reached.")
+    if stopped:
+        print("\nStopped early: a run was inconclusive. Nothing was graded for it.")
+        return INCONCLUSIVE_EXIT
     return 1 if any_failed else 0
 
 

@@ -104,10 +104,16 @@ Model-run caveats:
   model-chosen shell
   commands inside a disposable temp workspace — keep fixtures self-contained
   and review a scenario before running it.
+- **Containment:** the runner turns on Claude Code's Bash sandbox and blocks
+  the file tools outside the workspace, for reads and writes. It guards
+  against accidents; it is not a security boundary.
+- **Incomplete runs:** a timeout, rate limit, error, turn limit or empty
+  reply is INCONCLUSIVE. It is not graded, and it stops the batch (exit 3).
 - **Contamination:** if the code-craft plugin (or any always-on skill setup)
   is installed globally, it leaks into baseline arms. Use `--isolate` (fresh
-  `CLAUDE_CONFIG_DIR`; requires `ANTHROPIC_API_KEY`) or run on a profile
-  without the plugin.
+  `CLAUDE_CONFIG_DIR`; requires `ANTHROPIC_API_KEY`), or set
+  `CLAUDE_CODE_SAFE_MODE=1`, which turns off plugins, hooks, skills and
+  CLAUDE.md for that run and keeps the normal login.
 - A focused sample is bounded behavioral evidence, not a statistical claim.
   Multi-model and repeated runs belong only to an explicitly authorized full
   campaign.

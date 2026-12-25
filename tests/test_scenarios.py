@@ -12,6 +12,8 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "scenarios"))
 import run as runner  # noqa: E402
@@ -1702,6 +1704,90 @@ class DisallowedToolsTest(unittest.TestCase):
         blocked = runner.DISALLOWED_TOOLS.split(",")
         self.assertIn("EnterPlanMode", blocked)
         self.assertIn("ExitPlanMode", blocked)
+
+
+class ContainmentTest(unittest.TestCase):
+    def command(self, **options):
+        args = SimpleNamespace(claude_bin="claude", max_turns=None, model=None,
+                               effort=None, isolate=False, timeout=5)
+        vars(args).update(options)
+        with mock.patch.object(runner.subprocess, "run") as run:
+            runner.run_claude({"prompt": "hi", "max_turns": 3}, Path("/nonexistent"), None, args)
+        return run.call_args.args[0]
+
+    def test_shell_and_file_tools_stay_in_the_workspace(self):
+        cmd = self.command()
+        settings = json.loads(cmd[cmd.index("--settings") + 1])
+        sandbox, permissions = settings["sandbox"], settings["permissions"]
+        self.assertIs(sandbox["enabled"], True)
+        self.assertIs(sandbox["failIfUnavailable"], True)
+        self.assertIs(sandbox["allowUnsandboxedCommands"], False)
+        self.assertIs(permissions["blockReadsOutsideWorkingDirectories"], True)
+        self.assertIs(permissions["blockWritesOutsideWorkingDirectories"], True)
+        for folder in ("~/.claude/plugins", "~/.claude/skills"):
+            with self.subTest(folder):
+                self.assertIn(folder, sandbox["filesystem"]["denyRead"])
+                self.assertIn(f"Read({folder}/**)", permissions["deny"])
+
+    def test_no_bare_file_tool_approval(self):
+        cmd = self.command()
+        allowed = cmd[cmd.index("--allowedTools") + 1].split(",")
+        self.assertFalse({"Read", "Write", "Edit"} & set(allowed), allowed)
+
+    def test_effort_is_passed_through(self):
+        self.assertNotIn("--effort", self.command())
+        cmd = self.command(effort="low")
+        self.assertEqual(cmd[cmd.index("--effort") + 1], "low")
+
+
+class IncompleteTrialTest(unittest.TestCase):
+    """An incomplete run is not graded, and it stops the batch with exit 3."""
+
+    def run_batch(self, stdout, exit_code=0, sleep=0, effort=None):
+        directory = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, directory, ignore_errors=True)
+        scenario = directory / "case.md"
+        scenario.write_text(SAMPLE_SCENARIO)
+        fake = directory / "fake-claude"
+        fake.write_text(
+            f"#!/bin/sh\necho call >> '{directory}/calls'\nsleep {sleep}\n"
+            f"cat <<'EOF'\n{stdout}\nEOF\nexit {exit_code}\n"
+        )
+        fake.chmod(0o755)
+        command = [
+            sys.executable, str(runner.SCENARIOS_DIR / "run.py"), str(scenario),
+            "--claude-bin", str(fake), "--results-dir", str(directory / "out"),
+            "--reps", "3", "--allow-many", "3", "--timeout", "1",
+        ] + (["--effort", effort] if effort else [])
+        completed = subprocess.run(command, capture_output=True, text=True, check=False)
+        calls = (directory / "calls").read_text().count("call")
+        return completed, calls, sorted((directory / "out").glob("*.md"))
+
+    def test_incomplete_runs_stop_after_one_call(self):
+        def result(**fields):
+            return json.dumps({"type": "result", "result": "done", **fields})
+
+        cases = {
+            "timeout": {"stdout": result(), "sleep": 3},
+            "no result event": {"stdout": ""},
+            "empty reply": {"stdout": result(result="")},
+            "turn limit": {"stdout": result(subtype="error_max_turns", is_error=True)},
+            "error exit": {"stdout": result(), "exit_code": 1},
+            "rate limit": {"stdout": result(result="You've hit your limit")},
+        }
+        for name, case in cases.items():
+            with self.subTest(name):
+                completed, calls, results = self.run_batch(**case)
+                self.assertEqual(completed.returncode, 3, completed.stdout + completed.stderr)
+                self.assertIn("INCONCLUSIVE", completed.stdout)
+                self.assertEqual((calls, results), (1, []))
+
+    def test_complete_runs_finish_the_batch_and_record_the_effort(self):
+        reply = json.dumps({"type": "result", "subtype": "success", "result": "done"})
+        completed, calls, results = self.run_batch(reply, effort="low")
+        self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+        self.assertEqual((calls, len(results)), (3, 3))
+        self.assertIn("- Effort: low\n", results[0].read_text())
 
 
 class CorpusTest(unittest.TestCase):
