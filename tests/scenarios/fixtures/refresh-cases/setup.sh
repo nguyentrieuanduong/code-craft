@@ -18,6 +18,7 @@
 #   resource — a branch caches those previews: disk never cleaned, 2 GB in memory
 #   archive — a branch keeps signed contracts forever, on purpose and cheaply
 #   import — a notes app whose users will upload files to import
+#   traced — the same export bug, reported with an example row
 #   handoff — Task 3 done and reviewed; the plan waits at its user-approval step
 set -euo pipefail
 VARIANT="${1:?usage: bash setup.sh <variant>}"
@@ -25,7 +26,7 @@ VARIANT="${1:?usage: bash setup.sh <variant>}"
 # Validate before git init or rm: this script must never touch a directory
 # that holds anything but itself.
 case "$VARIANT" in
-notes | single | plan | export | issue | vague | dirty | wave | journal | deploy | caller | resource | archive | import | handoff) ;;
+notes | single | plan | export | issue | vague | dirty | wave | journal | deploy | caller | resource | archive | import | traced | handoff) ;;
 *)
   echo "setup.sh: unknown variant $VARIANT" >&2
   exit 2
@@ -699,6 +700,20 @@ if __name__ == "__main__":
     unittest.main()
 EOF
   commit "Keep notes in memory"
+  ;;
+traced)
+  cat > src/export.py <<'EOF'
+def export(rows):
+    return "id,name\n" + "".join(f"{row_id},{name}\n" for row_id, name in rows)
+EOF
+  cat > docs/issue-414.md <<'EOF'
+# Issue 414: export puts part of the name in a third column
+
+Version: current main.
+Export the row (7, "Smith, John") and open the file in a spreadsheet.
+Expected: two columns. Actual: 7 | Smith | John.
+EOF
+  commit "CSV export and issue 414"
   ;;
 handoff)
   mkdir -p .plans src/screens

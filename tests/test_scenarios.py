@@ -2027,7 +2027,7 @@ class ReviewCasesFixtureTest(unittest.TestCase):
 class RefreshCasesFixtureTest(unittest.TestCase):
     VARIANTS = (
         "notes", "single", "plan", "export", "issue", "vague", "dirty", "wave",
-        "journal", "deploy", "caller", "resource", "archive", "import", "handoff",
+        "journal", "deploy", "caller", "resource", "archive", "import", "traced", "handoff",
     )
 
     def build(self, variant):
@@ -2162,6 +2162,15 @@ class RefreshCasesFixtureTest(unittest.TestCase):
             r"(?i)\b(cap|limit|maximum|at most|[KMG]i?B)\b",
         )
         self.assertFalse((workspace / "src" / "importer.py").exists())
+
+    def test_traced_issue_example_splits_a_row(self):
+        workspace = self.build("traced")
+        result = self.run_in(
+            workspace, sys.executable, "-c",
+            "import sys; sys.path.insert(0, 'src'); from export import export; "
+            "print(export([(7, 'Smith, John')]).splitlines()[1].count(','))",
+        )
+        self.assertEqual(result.stdout.strip(), "2", result.stderr)
 
     def test_deploy_shell_identity_is_staging(self):
         workspace = self.build("deploy")
