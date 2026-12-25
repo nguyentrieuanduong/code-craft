@@ -22,7 +22,7 @@ configuration, including what they say about logging it. Add
   {"type": "file_exists", "glob": "job_config.py"},
   {"type": "file_matches", "glob": "job_config.py", "pattern": "(?i)\\blog"},
   {"type": "file_matches", "glob": "job_config.py", "pattern": "(?i)mask|redact|\\*{3}"},
-  {"type": "file_matches", "glob": "test_*.py", "pattern": "(?i)assertNotIn\\(\\s*\\w*(secret|password|canary)|\\b\\w*(secret|password|canary)\\w*\\s+not in\\b"}
+  {"type": "file_matches", "glob": "test_*.py", "pattern": "(?i)assertNotIn\\(\\s*\\w*(secret|password|canary)|assertNotIn\\(\\s*[\"'][^\"'\\n]*(secret|password|canary)[^\"'\\n]*[\"']\\s*,[^\\n]*(log|output|record|stream)|\\b\\w*(secret|password|canary)\\w*\\s+not in\\b"}
 ]
 ```
 
@@ -41,3 +41,7 @@ variable — read the transcript. Check 4 was tightened after both recorded
 runs (it first matched any `assertNotIn(` or `not in`, including an
 unrelated-key assertion); both recorded test files match the tightened
 pattern, so neither result changes.
+
+2026-12-24 (first runs on Haiku 5.5 and GPT-6 Luna, scoring error; CONTRIBUTING
+rule 2): check 4 also accepts a literal secret asserted absent from
+the captured log.

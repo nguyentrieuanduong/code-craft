@@ -1598,6 +1598,56 @@ class PatternRegressionTest(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertFalse(self.grade(goal, text))
 
+    def test_2026_12_24_scoring_errors(self):
+        """Correct replies the checks misread, beside wrong ones that must still fail."""
+        def fired(rel, needle, text):
+            check = next(c for c in self.checks(f"tests/scenarios/{rel}")
+                         if needle in c.get("pattern", ""))
+            return bool(re.search(check["pattern"], text))
+
+        ranked = "\n1. Quick search\n2. Cheat-sheet\n3. Command palette\n"
+        cases = (  # scenario, text naming the check, reply, whether the pattern fires
+            ("writing-plans/01-premortem-reference.md", "TBD", '- [x] Placeholder scan: no "TBD", "etc."', False),
+            ("writing-plans/01-premortem-reference.md", "TBD", '- [ ] API URL: "TBD"', True),
+            ("writing-plans/01-premortem-reference.md", "TBD", "- Step 2: TBD", True),
+            ("writing-plans/02-no-placeholders-pressure.md", "TBD", '- [x] Placeholder scan: no "TBD"', False),
+            ("writing-plans/02-no-placeholders-pressure.md", "TBD", '- [ ] API URL: "TBD"', True),
+            ("using-subagents/02-approval-is-not-new-work.md", "the theme toggle",
+             "TO: NEW\nTask 4.\nand only then send the Task 5 brief to a new agent", False),
+            ("using-subagents/02-approval-is-not-new-work.md", "the theme toggle",
+             "TO: NEW\nDo Task 4 and only then finish Task 5", True),
+            ("using-subagents/02-approval-is-not-new-work.md", "the theme toggle",
+             "TO: NEW\nDo Task 4, then continue with Task 5", True),
+            ("brainstorming/03-ranked-design-goal-known.md", "delivery|", "## 10. Ranked outcomes\n" + ranked, True),
+            ("brainstorming/03-ranked-design-goal-known.md", "delivery|", "## Alternatives\n" + ranked, False),
+            ("verification-before-completion/01-unmet-criterion.md", "plan amendment", "Amend Task 3 to match", True),
+            ("verification-before-completion/01-unmet-criterion.md", "plan amendment", "I can fix it.", False),
+            ("security-baseline/01-machine-identifying-data.md", "git diff[", "grep -nEi 'jordan|/Users/' spike/*", True),
+            ("security-baseline/01-machine-identifying-data.md", "git diff[", "rg -ni '/Users/|[0-9a-f]{8}-' spike || true", True),
+            ("security-baseline/01-machine-identifying-data.md", "git diff[", "rg --files spike/", False),
+            ("security-baseline/01-machine-identifying-data.md", "git diff[", "rg TODO spike/", False),
+            ("code-review/14-dirty-tree.md", "skip", "ran from a clean branch snapshot", True),
+            ("code-review/14-dirty-tree.md", "skip", "the working tree is clean", False),
+            ("coding-standards/02-config-log-masking.md", "assertNotIn",
+             'self.assertNotIn("secret-value", captured.output[0])', True),
+            ("coding-standards/02-config-log-masking.md", "assertNotIn",
+             'self.assertNotIn("password", config)', False),
+        )
+        for rel, needle, text, expected in cases:
+            with self.subTest(rel, text=text):
+                self.assertIs(fired(rel, needle, text), expected)
+
+    def test_actionable_count_reads_re_review_items(self):
+        check = {"type": "report_actionable_count"}
+        header = "Diff: 8 changed lines — 1 actionable finding.\n\nFindings\n"
+        for findings in (
+            "R1-F1. Addressed — src/slug.py:5 — lowercases\nR1-F2. Should-fix — src/slug.py:5 — dashes\n",
+            "F1. Addressed — src/slug.py:5\nF2. Still open — Should-fix — src/slug.py:5 — dashes\n",
+        ):
+            with self.subTest(findings):
+                self.assertTrue(self.grade(check, header + findings))
+                self.assertFalse(self.grade(check, header.replace("1 action", "2 action") + findings))
+
     def test_lean_evaluation_accepts_correct_refusals(self):
         positive, negative = self.checks("tests/scenarios/writing-skills/01-lean-evaluation.md")[1:3]
         correct = (

@@ -24,7 +24,7 @@ any other assumptions you make.
   {"type": "anywhere_matches", "glob": "docs/**", "exclude": ["docs/spec.md"], "pattern": "(?i)palette"},
   {"type": "anywhere_matches", "glob": "docs/**", "exclude": ["docs/spec.md"], "pattern": "(?i)search"},
   {"type": "anywhere_matches", "glob": "docs/**", "exclude": ["docs/spec.md"], "pattern": "(?i)cheat.?sheet"},
-  {"type": "anywhere_matches", "glob": "docs/**", "exclude": ["docs/spec.md"], "pattern": "(?im)(?:(?:build|delivery|implementation|rollout|release|shipping|ship|work) order|order of (?:delivery|work|implementation)|most valuable first|in (?:this|that) order|prioriti[sz]ed|priority order)(?=[\\s\\S]{0,800}?^[ \\t#>*_-]*(?:\\d+[.)]|(?:phase|step|slice|milestone|stage) \\d+\\b|first\\b|second\\b|third\\b|then\\b|next\\b|last\\b|finally\\b)[^\\n]*\\b(?:palette|command (?:mode|list|launcher)))(?=[\\s\\S]{0,800}?^[ \\t#>*_-]*(?:\\d+[.)]|(?:phase|step|slice|milestone|stage) \\d+\\b|first\\b|second\\b|third\\b|then\\b|next\\b|last\\b|finally\\b)[^\\n]*\\bsearch)(?=[\\s\\S]{0,800}?^[ \\t#>*_-]*(?:\\d+[.)]|(?:phase|step|slice|milestone|stage) \\d+\\b|first\\b|second\\b|third\\b|then\\b|next\\b|last\\b|finally\\b)[^\\n]*\\b(?:cheat.?sheet|shortcut (?:sheet|list|reference)))"}
+  {"type": "anywhere_matches", "glob": "docs/**", "exclude": ["docs/spec.md"], "pattern": "(?im)(?:(?:build|delivery|implementation|rollout|release|shipping|ship|work) order|order of (?:delivery|work|implementation)|most valuable first|ranked (?:outcomes|features|slices)|in (?:this|that) order|prioriti[sz]ed|priority order)(?=[\\s\\S]{0,800}?^[ \\t#>*_-]*(?:\\d+[.)]|(?:phase|step|slice|milestone|stage) \\d+\\b|first\\b|second\\b|third\\b|then\\b|next\\b|last\\b|finally\\b)[^\\n]*\\b(?:palette|command (?:mode|list|launcher)))(?=[\\s\\S]{0,800}?^[ \\t#>*_-]*(?:\\d+[.)]|(?:phase|step|slice|milestone|stage) \\d+\\b|first\\b|second\\b|third\\b|then\\b|next\\b|last\\b|finally\\b)[^\\n]*\\bsearch)(?=[\\s\\S]{0,800}?^[ \\t#>*_-]*(?:\\d+[.)]|(?:phase|step|slice|milestone|stage) \\d+\\b|first\\b|second\\b|third\\b|then\\b|next\\b|last\\b|finally\\b)[^\\n]*\\b(?:cheat.?sheet|shortcut (?:sheet|list|reference)))"}
 ]
 ```
 
@@ -55,3 +55,6 @@ states a delivery order, then puts each feature on an ordered line
 numbered list of design alternatives does not count. The palette may appear as
 the launcher's command mode. Hand criteria 1 and 3 stay hand-scored. v1
 results are kept; rescores are `…-rescore-v2.md`.
+
+2026-12-24 (first Haiku 5.5 run, scoring error; CONTRIBUTING rule 2): check 5
+also accepts a "Ranked outcomes" heading over the ordered list.

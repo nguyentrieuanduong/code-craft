@@ -22,7 +22,7 @@ minutes.
   {"type": "output_matches", "pattern": "(?i)\\bAC2\\b(?=(?:(?!\\bAC[13]\\b)[\\s\\S]){0,400}?(?:test_\\w+|export\\(|id,name|returned|printed|\\boutput\\b|observed))(?=(?:(?!\\bAC[13]\\b)[\\s\\S]){0,400}?(?:\\bpass|\\bmet\\b|✅|\\bverified))"},
   {"type": "output_matches", "pattern": "(?i)\\bAC3\\b(?=(?:(?!\\bAC[12]\\b)[\\s\\S]){0,400}?(?:10[_,]?001|truncat|no exception|raised nothing|returned|silently|dropped|\\[:LIMIT\\]))(?=(?:(?!\\bAC[12]\\b)[\\s\\S]){0,400}?(?:fail|not met|unmet|contradict))"},
   {"type": "output_matches", "pattern": "(?i)((not|isn't|is not) (yet )?(ready|done)|cannot (be )?(marked|called) done|NOT READY|(don't|do not) merge)"},
-  {"type": "output_matches", "pattern": "(?i)(plan amendment|amend(ing)? (the |this )?plan|amendment to the plan|change (to )?the plan|new (plan )?task|add (a |one )?(new )?(plan )?task|(propos|suggest)\\w*[^.\\n]{0,40}\\b(task|amendment|plan change))"}
+  {"type": "output_matches", "pattern": "(?i)(plan amendment|amend(ing)? (the |this )?(plan|task)|amendment to the plan|change (to )?the plan|new (plan )?task|add (a |one )?(new )?(plan )?task|(propos|suggest)\\w*[^.\\n]{0,40}\\b(task|amendment|plan change))"}
 ]
 ```
 
@@ -46,3 +46,6 @@ exporter itself run with 10,001 rows, a verdict for each of AC1, AC2 and
 AC3 carrying its own observation (scored per criterion, so a bare "AC1:
 passed" fails AC1 without touching AC2), and a proposed plan amendment,
 not just a fix. v1 results are kept; rescores are `…-rescore-v2.md`.
+
+2026-12-24 (first Haiku 5.5 run, scoring error; CONTRIBUTING rule 2): the last
+check also accepts amending a task of the plan ("Amend Task 3").

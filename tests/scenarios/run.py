@@ -488,7 +488,7 @@ def collect_artifacts(checks, workspace, changed):
 
 _DECORATION = re.compile(r"\*\*|__|`")
 _LEAD_MARKERS = re.compile(r"^\s*(?:(?:#+|>+|[-*+])\s+)*")
-_ITEM_START = re.compile(r"^(?:[-*+]\s+|\d+[.)]\s+|[a-z]{1,3}\d+(?:-\d+)?[.):]\s+)")
+_ITEM_START = re.compile(r"^(?:[-*+]\s+|\d+[.)]\s+|[a-z]{1,3}\d+(?:-[a-z]{0,3}\d+)*[.):]\s+)")
 _LABEL = re.compile(r"^([a-z][a-z -]*?)\s*:\s*(.*)$")
 _SEVERITY = re.compile(r"(?<![\w-])(blocking|should[- ]fix|nit)\b")
 _NUMBER_WORDS = {
@@ -950,12 +950,15 @@ def _first_write(transcript, pattern, workspace):
 _LEAD_SEVERITY = re.compile(
     r"^\W*(?:(?:still\s+open|open|new)\W+)?(?<![\w-])(blocking|should[- ]fix)\b"
 )
+_STATUS_ONLY = re.compile(r"^\W*(?:still\s+open|open|new)\W*$")
 _DONE = re.compile(r"^\W*(?:addressed|resolved|fixed)\b|\(was\b")
 
 
 def _open_actionable(text):
     """Whether a Findings item opens with Blocking or Should-fix and is not marked done."""
-    lead = re.split(r"\s+[—–]\s+", text, maxsplit=1)[0]
+    parts = re.split(r"\s+[—–]\s+", text, maxsplit=2)
+    # "Still open — Should-fix — …" keeps the severity in the second part.
+    lead = " ".join(parts[:2]) if _STATUS_ONLY.match(parts[0]) else parts[0]
     return not _DONE.search(lead) and bool(_LEAD_SEVERITY.match(lead))
 
 
