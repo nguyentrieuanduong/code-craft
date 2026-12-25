@@ -165,5 +165,19 @@ class RoundCapRuleTest(unittest.TestCase):
         )
 
 
+class ResourceCostRuleTest(unittest.TestCase):
+    def test_review_checks_resource_cost_without_a_limit(self):
+        text = " ".join(REVIEW.read_text().split())
+        for required in (
+            "**Resource cost, even when no limit is set.** When data work changes,",
+            "estimate its resource use at a stated large input.",
+            "Stored data that nothing can use any more and nothing removes is a finding, not a question.",
+            "estimate and question under **Declined to judge**, not ready; the main agent asks the user.",
+            "no Blocking finding, no open resource question, a Security verdict of PASS",
+        ):
+            with self.subTest(required=required):
+                self.assertIn(required, text, REFRESH_HINT)
+
+
 if __name__ == "__main__":
     unittest.main()
