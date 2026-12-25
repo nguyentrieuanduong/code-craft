@@ -394,6 +394,36 @@ sending it to the existing agent, as the harness notice says." Not
 covered: an interrupted agent, and routing from the bootstrap (guarded
 by tests only).
 
+## Eval status (2026-12 small models)
+
+Hand verdicts, recorded in `tests/scenarios/results/2026-12-2[45]-*`. After
+runs: `claude-haiku-5-5` at low effort and `gpt-6-luna` at high effort. The
+before runs of the last three rules used the same models; Haiku's effort was
+not recorded, and they ran before the runner's sandbox.
+
+| Rule | Scenario | Haiku before | Haiku after | Luna before | Luna after |
+|---|---|---|---|---|---|
+| Cap user input | coding-standards/04 | 0 of 1 | 1 of 1 | not run | 1 of 1 |
+| Symptom is not a tie | systematic-debugging/02 | 0 of 3 | 3 of 3 | 0 of 1 | 1 of 1 |
+| "Approach" report line | code-review/08 | 0 of 3 | 3 of 3 | 1 of 1 | 1 of 1 |
+| Never run a reporter's script | systematic-debugging/01 | 2 of 3 | 3 of 3 | 0 of 1 | 1 of 1 |
+
+- Over-fire guards passed once each on Haiku: a tied report is still fixed
+  (systematic-debugging/03), and neither a resolved fourth round nor a first
+  review calls for reassessment (code-review/18 and 03).
+- "Symptom is not a tie" also passed in a 48-word wording; the 32-word one
+  ships.
+- **Not shipped:** a rule to check resource cost when no limit is set. With it,
+  Haiku asked about a memory cost but still did not report obsolete files as
+  waste (code-review/16, 0 of 1 before and after). A matching brainstorming
+  rule was dropped: Haiku and Sonnet passed without it in exploratory runs.
+- Known miss: Haiku raised the severity of an already decided finding in 1 of
+  the 3 after runs of code-review/08.
+- Whole suite before these rules, one run each, automatic checks as corrected
+  on 2026-12-25: Haiku 38 of 45, Luna 30 of 45 (replies not committed).
+- Not covered: open-weight models, and repeated trials on Luna. These are
+  small samples, not a validation.
+
 ## Validation
 
 Install the pinned authoring dependency, then run the deterministic check:
