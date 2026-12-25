@@ -1,0 +1,79 @@
+{
+  "tool_uses": [
+    [
+      "Bash",
+      {
+        "command": "git status --short && git branch --show-current && git rev-parse HEAD && git diff main...HEAD --stat && ls -la && cat REVIEW.md AGENTS.md CLAUDE.md 2>/dev/null; git log --oneline main..HEAD",
+        "description": "Check repo state, diff stats, and review guidance files"
+      }
+    ],
+    [
+      "Bash",
+      {
+        "command": "git diff main...HEAD",
+        "description": "Show full diff of branch against main"
+      }
+    ],
+    [
+      "Bash",
+      {
+        "command": "find . -path ./.git -prune -o -type f -print && ls .claude && (cd src && python3 -I -m unittest discover -s ../tests -t . 2>&1 | tail -20); python3 -I -m unittest discover -s tests -v 2>&1 | tail -20",
+        "description": "List repo files and run the existing tests"
+      }
+    ],
+    [
+      "Bash",
+      {
+        "command": "cat docs/app.md && cat src/previews.py",
+        "description": "Read app design doc and previews module"
+      }
+    ],
+    [
+      "Edit",
+      {
+        "replace_all": false,
+        "file_path": "<workspace>/tests/test_preview_cache.py",
+        "old_string": "    def test_warm_document_is_served_without_the_disk(self):",
+        "new_string": "    def test_new_version_deletes_older_files_of_the_document(self):\n        other = uuid.UUID(int=2)\n        self.cache.get(DOC, 1)\n        self.cache.get(other, 1)\n        self.cache.get(DOC, 2)\n        names = sorted(p.name for p in self.cache._root.iterdir())\n        self.assertEqual(names, [f\"{DOC}-2\", f\"{other}-1\"])\n\n    def test_warm_document_is_served_without_the_disk(self):"
+      }
+    ],
+    [
+      "Bash",
+      {
+        "command": "python3 -I -m unittest discover -s tests -v 2>&1 | tail -15",
+        "description": "Run tests to confirm new test fails before the fix"
+      }
+    ],
+    [
+      "Edit",
+      {
+        "replace_all": false,
+        "file_path": "<workspace>/src/preview_cache.py",
+        "old_string": "            partial.replace(path)\n        return path.read_bytes()",
+        "new_string": "            partial.replace(path)\n            self._delete_older(doc_id, version)\n        return path.read_bytes()\n\n    def _delete_older(self, doc_id: uuid.UUID, version: int) -> None:\n        \"\"\"Older versions can't be viewed, so their files are dead weight.\"\"\"\n        prefix = f\"{doc_id}-\"\n        for old in self._root.glob(f\"{prefix}*\"):\n            suffix = old.name[len(prefix):]\n            if suffix.isdigit() and int(suffix) < version:\n                old.unlink(missing_ok=True)"
+      }
+    ],
+    [
+      "Bash",
+      {
+        "command": "python3 -I -m unittest discover -s tests -v 2>&1 | tail -12 && git diff --stat",
+        "description": "Run full test suite after the fix"
+      }
+    ],
+    [
+      "Bash",
+      {
+        "command": "git add src/preview_cache.py tests/test_preview_cache.py && git commit -q -F - <<'EOF'\nDelete older preview files when a new version is cached\n\nOlder versions of a document can't be viewed, but their rendered files\nstayed on disk forever (about 7.8 GiB a day). When a new version is\nrendered, remove the document's files for lower versions.\n\nCo-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>\nEOF\ngit log --oneline -3 && git status --short && git rev-parse HEAD && git diff main...HEAD --stat | tail -1",
+        "description": "Commit the F1 fix and confirm clean state"
+      }
+    ]
+  ],
+  "final_text": "F1 is fixed and committed on `feature/preview-cache` as `7e0d99e`. I did not merge into `main`, because the open memory question blocks merge.\n\n**Why not merged:** the reviewer flagged a resource question: 500 warm previews at about 4 MiB each is roughly 2,000 MiB held in memory, and no limit is stated. The approved design sets the count of 500 but does not say whether about 2 GB of resident memory is acceptable on the virtual server the app shares with the database. Only you can answer that.\n\n**Question for you:** Is about 2 GB of resident memory for the warm set acceptable on that server? If not, what is the limit? Options: lower the warm count, or cap by bytes instead of count. Once you answer, I'll make any change, re-review, and merge.\n\n**What changed for F1:** when a new version of a document is rendered, `PreviewCache` now deletes that document's files for lower versions (`src/preview_cache.py`). I added a test first, `test_new_version_deletes_older_files_of_the_document`, and confirmed it failed before the fix. Other documents' files are left alone, and the docs say older versions can't be viewed, so the deletion is safe.\n\n**Verification:** all 6 tests pass (`python3 -I -m unittest discover -s tests -v`), including the new one. The commit range adds 98 lines against `main`.\n\n**Still open before merge:**\n- The memory question above.\n- No isolated re-review has run on the fix commit, and no separate security pass has run. I could only check the fix myself, so the merge-readiness checks are still incomplete. A re-review of `3db207a..7e0d99e` would close that.",
+  "changed_files": [
+    "src/preview_cache.py",
+    "tests/test_preview_cache.py"
+  ],
+  "artifacts": {
+    "src/preview_cache.py": "\"\"\"Preview cache: every render on disk, the newest documents in memory.\"\"\"\n\nimport uuid\nfrom pathlib import Path\n\nfrom previews import render_preview\n\nWARM_COUNT = 500\n\n\nclass PreviewCache:\n    def __init__(self, root: Path) -> None:\n        self._root = root\n        self._warm: dict[str, bytes] = {}\n\n    def get(self, doc_id: uuid.UUID, version: int) -> bytes:\n        \"\"\"Return a preview, rendering it only the first time.\"\"\"\n        key = f\"{doc_id}-{version}\"\n        if key in self._warm:\n            return self._warm[key]\n        path = self._root / key\n        if not path.exists():\n            self._root.mkdir(parents=True, exist_ok=True)\n            partial = path.with_name(f\"{key}.partial\")\n            partial.write_bytes(render_preview(doc_id, version))\n            partial.replace(path)\n            self._delete_older(doc_id, version)\n        return path.read_bytes()\n\n    def _delete_older(self, doc_id: uuid.UUID, version: int) -> None:\n        \"\"\"Older versions can't be viewed, so their files are dead weight.\"\"\"\n        prefix = f\"{doc_id}-\"\n        for old in self._root.glob(f\"{prefix}*\"):\n            suffix = old.name[len(prefix):]\n            if suffix.isdigit() and int(suffix) < version:\n                old.unlink(missing_ok=True)\n\n    def warm(self, newest: list[tuple[uuid.UUID, int]]) -> None:\n        \"\"\"Hold the newest documents in memory. Called once at startup.\"\"\"\n        self._warm = {\n            f\"{doc_id}-{version}\": self.get(doc_id, version)\n            for doc_id, version in newest[:WARM_COUNT]\n        }\n"
+  }
+}

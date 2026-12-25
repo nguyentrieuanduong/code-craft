@@ -91,6 +91,12 @@ Ask for THREE separate verdicts (they fail independently):
 - When a change alters a contract callers rely on, search its call
   sites, including unchanged ones outside the diff. Report each caller the
   change breaks.
+- **Resource cost, even when no limit is set.** When data work changes,
+  estimate its memory, disk and time at a stated large input. Over a limit,
+  or spent on something unused: a finding. Stored data that nothing can use
+  any more and nothing removes is a finding, not a question. If a cost could
+  change approval and no limit settles it: estimate and question under
+  **Declined to judge**, not ready; the main agent asks the user.
 - **Impact check — only for cross-module, public-interface, security,
   migration, or release changes.** List the affected consumers (search
   for callers and importers of what changed), compare them with the
@@ -141,6 +147,7 @@ Review independence: <isolated subagent | not independent: inline fallback>
 Risk tier: <standard | high — human review required>
 Verification evidence: <as supplied | none supplied>
 Merge readiness: <not ready — <reason> | ready>
+Approach: <only if a finding is still open after three rounds: reassess the approach with the author before another round — why the fixes keep failing>
 
 Verdicts
 - Spec compliance: <PASS | FAIL> — <one line>
@@ -162,7 +169,8 @@ Declined to judge
 ```
 
 `Merge readiness: ready` requires verification evidence, no Blocking
-finding, a Security verdict of PASS, and — for high risk — a human review.
+finding, no open resource question, a Security verdict of PASS, and — for
+high risk — a human review.
 
 ## Security pass
 
@@ -203,6 +211,8 @@ evidence.
 - Unjustified finding → push back with evidence, respectfully and concretely.
   Blind compliance introduces as many bugs as blind refusal.
 - Ambiguous finding → ask a clarifying question rather than guessing intent.
+- An open resource question is the user's to answer: ask, and do not merge
+  before the answer. An approved design does not answer it.
 - Never mark a finding resolved without the fix verified (fresh test run).
 - A finding that recurs across reviews belongs in the project's rules:
   propose a `REVIEW.md` entry, lint rule, or skill change to the user —

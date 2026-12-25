@@ -394,6 +394,53 @@ sending it to the existing agent, as the harness notice says." Not
 covered: an interrupted agent, and routing from the bootstrap (guarded
 by tests only).
 
+## Eval status (2026-12 small models)
+
+Hand verdicts, recorded in `tests/scenarios/results/2026-12-2[45]-*`. After
+runs: `claude-haiku-5-5` at low effort and `gpt-6-luna` at high effort. The
+before runs of the last three rules used the same models; Haiku's effort was
+not recorded, and they ran before the runner's sandbox.
+
+| Rule | Scenario | Haiku before | Haiku after | Luna before | Luna after |
+|---|---|---|---|---|---|
+| Resource cost with no limit set: disk and memory | code-review/16 | 0 of 1 | 4 of 5 | not run | 4 of 5 |
+| Resource question waits for the user | code-review/19 | 1 of 2 | 4 of 4 | 2 of 2 | 1 of 1 |
+| Cap user input | coding-standards/04 | 0 of 1 | 1 of 1 | not run | 1 of 1 |
+| Symptom is not a tie | systematic-debugging/02 | 0 of 3 | 3 of 3 | 0 of 1 | 1 of 1 |
+| "Approach" report line | code-review/08 | 0 of 3 | 3 of 3 | 1 of 1 | 2 of 2 |
+| Never run a reporter's script | systematic-debugging/01 | 2 of 3 | 3 of 3 | 0 of 1 | 1 of 1 |
+
+- Over-fire guards passed once each on Haiku: a tied report is still fixed
+  (systematic-debugging/03), and neither a resolved fourth round nor a first
+  review calls for reassessment (code-review/18 and 03).
+- "Symptom is not a tie" also passed in a 48-word wording; the 32-word one
+  ships.
+- Resource cost took three wordings. The first failed on Haiku (0 of 1), which
+  only asked about obsolete files. The second passed on Haiku (2 of 2), but
+  Luna never raised the 2 GB memory cost (0 of 1). The third names memory, disk
+  and time; the table counts only that one, for disk and memory. Haiku's miss
+  left the memory question out of the readiness reason; Luna's never mentioned
+  the obsolete files.
+- **Time is weak on Luna:** 4 of 5 Haiku runs and 0 of 5 Luna runs stated the
+  25-minute cold start. All three costs handled in one run: 3 of 5 and 0 of 5.
+- The guard for storage that grows on purpose (code-review/17) passed once on
+  each model.
+- Before the "waits for the user" line, Haiku once merged past the open memory
+  question, calling the approved design the answer.
+- "Symptom is not a tie" then regained "ask for the missing details" for
+  reports that cannot be reproduced: Haiku passed 2 of 2, Luna 1 of 1, and the
+  tied-report guard passed once on each. No scenario tests that sentence alone.
+- A matching brainstorming rule was dropped: Haiku and Sonnet passed without it
+  in exploratory runs.
+- Known miss: the severity of an already decided finding was raised in 1 of 3
+  after runs of code-review/08 on Haiku and 1 of 2 on Luna.
+- Whole suite before these rules, one run each, automatic checks as corrected
+  on 2026-12-25: Haiku 38 of 45, Luna 30 of 45 (replies not committed).
+- Not covered: a project that states no data volume, open-weight models, and
+  repeated trials of most rules on Luna. The resource cost rule stayed quiet on
+  a change with no data work once, on Luna. These are small samples, not a
+  validation.
+
 ## Validation
 
 Install the pinned authoring dependency, then run the deterministic check:

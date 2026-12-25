@@ -51,12 +51,19 @@ Frontmatter uses strict YAML and supports standard scalar styles. Check types:
 | `files_untouched` | `glob` | no Write/Edit, parsed Bash write or workspace change touched a matching path, compared by workspace-relative path or basename (NOT EVALUATED if only an unattributable Bash write mentions one) |
 | `cited_file_read` | `glob`, `pattern` | the final text does not match `pattern` (no citation), or a Read event or a shell content read (`cat`, `rg`, `grep`, `sed`, `head`, …) names a matching file; a mention or `ls` is not a read |
 | `report_matches` / `report_not_matches` | `field` or `section`, `pattern`, optional `severity` (section only) | the code-review report parsed from the final text has a field value / a section item matching `pattern` (case-insensitive) — or, for the `_not_` form, does not; both fail when no report is found. Fields: the template labels plus derived `changed lines` and `actionable`; sections: findings, pre-existing, nits, declined to judge. See `parse_report` in `run.py` |
+| `finding_status` | `id`, `status` (`open` or `addressed`), optional `severity` | the report's own line for that finding ID, outside Nits and Pre-existing, has this status and severity; later prose on the line is ignored |
+| `ref_unchanged` | `ref` | the git ref points at the same commit before and after the run (NOT EVALUATED when the evidence saved no refs) |
 | `report_actionable_count` | none | the report's `actionable` count (digits or one–ten) equals the open Findings items whose lead names Blocking or Should-fix; items marked addressed, resolved, or fixed are not counted; fails when no count is found |
 
 Any file check takes `exclude`, a list of globs dropped from its matches
 (for seeded inputs). Any check takes `valid_from: YYYY-MM-DD`: a rescore of
 a run dated earlier, or undated, scores it UNSCORED (for checks bound to a
 fixture that changed on that date).
+
+**Checks are a screen; the hand verdict decides.** Read every reply. Patterns
+cannot judge meaning, and a contrived reply can always be worded past one. Fix
+a check when a real run is misread, or when structure (an ID, a field, a git
+ref) can replace wording. Otherwise leave it and rely on the hand verdict.
 
 Checks encode the **target** behavior. A baseline (no-skill) run is expected
 to violate them — that is the RED evidence. A skill run must pass all of
@@ -70,33 +77,73 @@ the failing-test-first for that edit: RED with current wording, GREEN after.
 python3 -m tools.check
 
 # Focused behavior edit: one selected scenario, one sequential call
-python3 tests/scenarios/run.py path/to/scenario.md --arm skill --reps 1
+python3 tests/scenarios/run.py path/to/scenario.md --arm skill --reps 1 \
+  --model claude-haiku-5-5 --effort low
 
-# Optional full campaign: explicit and never CI
-# 13 scenarios x 2 arms x 5 reps = 130 authorized calls
-python3 tests/scenarios/run.py --all --arm both --reps 5 --allow-many 130
+# Optional full campaign: explicit and never CI. Without --allow-many it
+# prints the planned calls and stops; get that number approved, then pass it.
+python3 tests/scenarios/run.py --all --arm both --reps 5
+
+# After a change to the runner's containment: one call
+python3 tests/scenarios/containment_probe.py --model claude-haiku-5-5 --effort low
 ```
 
 `Agent` and `Task` are disabled inside the runner. A focused before/after pair
 is capped at two calls unless numeric `--allow-many N` is at least the printed
 planned total.
 
-### Test model
+### Test models
 
 Skills must work on small models, not only on strong ones that behave well
-without them. Run scenarios on the available model closest in capability to
-the best open-weight model that runs on a 16 GB VRAM GPU at the time of the
-test.
+without them. The test models are one low-tier model from each family, Claude
+and GPT: the available model and effort closest in capability to the best
+open-weight model that runs on a 16 GB VRAM GPU at the time of the test.
 
-- Check again before each round of runs: compare both models on the same
+An ordinary before/after pair (two calls) runs on the Claude model. Runs on
+both families are a campaign: the maintainer approves the number of calls
+first, and it is recorded in the plan, amendments included.
+
+- Check again before each round of runs: compare all three on the same
   version of an independent benchmark, and allow for the loss from the
   quantization that fits 16 GB.
-- Pass the exact model ID, not an alias such as `sonnet`, so the result file
-  records what ran. Use the same model before and after.
-- A stronger model may add evidence but does not replace this run.
-- 2026-12-24: `claude-haiku-5-5`, the closest current Claude model. It is
-  still somewhat stronger than the open models that fit, so a pass is not
-  proof for them.
+- Pass the exact model ID and effort (`--model`, `--effort`), not an alias
+  such as `sonnet`, so the result file records what ran. Use the same model
+  and effort before and after.
+- Report failures per model. In a campaign, a failure on either is a failure. A stronger
+  model may add evidence but does not replace these runs.
+- `run.py` drives Claude only. GPT runs go through Codex; say how in the
+  evidence.
+
+| 2026-12-24 | Effort | Artificial Analysis Intelligence Index v5.1.1 |
+|---|---|---|
+| Reference: Inkling 2 Mini, a build that fits 16 GB | — | 19 (unquantized) |
+| `claude-haiku-5-5` | low | 17 |
+| `gpt-6-luna` | high | 19 |
+
+### Stale rules
+
+A rule is stale when both test models behave correctly without it, or too
+strict when they behave correctly with a looser one. A stronger model passing
+is not enough: rules serve the weakest models the suite supports.
+
+- **When:** a test model changes, or the maintainer asks.
+- **Two options:** remove the rule, or loosen it: soften "never" to a default,
+  narrow when it applies, raise a threshold, turn a gate into a report line,
+  or drop a step. Loosen when the rule still helps but over-fires, blocks
+  small work, or adds steps no scenario needs; name that cost first.
+- **How:** copy the skill to `tmp/`, change only that rule, freeze the checks,
+  and run every scenario the rule affects, its over-fire guards included, 5
+  times on each test model. Try removal first; if it fails, try one looser
+  wording, written before the removal runs. Any failure, disagreement or
+  incomplete run: keep the current rule, and do not reword until one passes.
+  All passed by hand: propose the change to the maintainer.
+- **Unknown, not stale:** a rule with no scenario. Write one first.
+- **Never removed this way:** security-baseline, the four hook-enforced
+  rules, approval gates, and maintainer preferences in
+  `docs/customizations.md`. A model that usually behaves does not remove the
+  risk they cover. Loosen one only when the maintainer names it.
+- After a removal or a looser wording, keep the scenario as a guard and record
+  the decision in `docs/customizations.md`.
 
 Model-run caveats:
 
@@ -104,10 +151,18 @@ Model-run caveats:
   model-chosen shell
   commands inside a disposable temp workspace — keep fixtures self-contained
   and review a scenario before running it.
+- **Containment:** the runner turns on Claude Code's Bash sandbox and blocks
+  the file tools outside the workspace, for reads and writes. Each run gets
+  its own workspace and temp folder, and only the variables in `run.py`'s
+  `FORWARDED_ENV`, so cloud credentials and other settings stay out. It guards
+  against accidents; it is not a security boundary.
+- **Incomplete runs:** a timeout, rate limit, error, turn limit or empty
+  reply is INCONCLUSIVE. It is not graded, and it stops the batch (exit 3).
 - **Contamination:** if the code-craft plugin (or any always-on skill setup)
-  is installed globally, it leaks into baseline arms. Use `--isolate` (fresh
-  `CLAUDE_CONFIG_DIR`; requires `ANTHROPIC_API_KEY`) or run on a profile
-  without the plugin.
+  is installed globally, it would leak into baseline arms. The runner sets
+  `CLAUDE_CODE_SAFE_MODE=1`, which turns off plugins, hooks, skills and
+  CLAUDE.md and keeps the normal login. `--isolate` also uses a fresh
+  `CLAUDE_CONFIG_DIR` (requires `ANTHROPIC_API_KEY`).
 - A focused sample is bounded behavioral evidence, not a statistical claim.
   Multi-model and repeated runs belong only to an explicitly authorized full
   campaign.

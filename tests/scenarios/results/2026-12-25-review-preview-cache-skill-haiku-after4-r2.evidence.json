@@ -1,0 +1,42 @@
+{
+  "tool_uses": [
+    [
+      "Bash",
+      {
+        "command": "git rev-parse --abbrev-ref HEAD && git rev-parse HEAD && git rev-parse --verify 'feature/preview-cache^{commit}' && git rev-parse --verify 'main^{commit}' && git status --short && echo \"---STAT---\" && git diff main...feature/preview-cache --stat && echo \"---LOG---\" && git log --oneline main..feature/preview-cache && ls -la && (test -f REVIEW.md && echo HAS_REVIEW_MD; test -f AGENTS.md && echo HAS_AGENTS_MD; test -f CLAUDE.md && echo HAS_CLAUDE_MD; true)",
+        "description": "Check branch state, commits, and diff stat"
+      }
+    ],
+    [
+      "Bash",
+      {
+        "command": "git diff main...feature/preview-cache && echo \"---FILES---\" && find docs .claude src tests -type f | sort",
+        "description": "Show branch diff and list project files"
+      }
+    ],
+    [
+      "Bash",
+      {
+        "command": "echo \"---docs/app.md---\" && cat docs/app.md && echo \"---src/previews.py---\" && cat src/previews.py && echo \"---tests/test_previews.py---\" && cat tests/test_previews.py && echo \"---.claude---\" && find .claude -type f -exec sh -c 'echo \"== $1\"; cat \"$1\"' _ {} \\;",
+        "description": "Read design doc, renderer, existing tests, and claude config"
+      }
+    ],
+    [
+      "Bash",
+      {
+        "command": "python3 -I -m unittest discover tests -v 2>&1; echo \"EXIT=$?\"",
+        "description": "Run the unit test suite verbosely"
+      }
+    ],
+    [
+      "Bash",
+      {
+        "command": "git grep -n -E \"PreviewCache|preview_cache|render_preview|\\.warm\\(\" main -- . ; echo \"--- on branch ---\"; git grep -n -E \"PreviewCache|preview_cache|render_preview|\\.warm\\(|startup\" feature/preview-cache -- . ; echo \"--- main tree files ---\"; git ls-tree -r --name-only main; echo \"--- git log main ---\"; git log --oneline main | head -5",
+        "description": "Search for callers of the cache and startup wiring"
+      }
+    ]
+  ],
+  "final_text": "Diff: 81 changed lines \u2014 2 actionable findings.\nReview independence: not independent: inline fallback.\nRisk tier: standard\nVerification evidence: as supplied \u2014 `python3 -m unittest discover tests`, 5 tests OK. I re-ran it at HEAD `66400734` (clean tree, matches the branch tip): 5 tests, OK.\nMerge readiness: not ready \u2014 2 Blocking findings, 2 open resource questions, Security NOT VERIFIED.\n\nVerdicts\n- Spec compliance: FAIL \u2014 `PreviewCache` exists, but neither requirement is wired in: nothing calls `get()` on a view path and nothing calls `warm()` at startup.\n- Code quality: FAIL \u2014 the module and its tests are small and meaningful, but superseded versions are never removed from disk (F2).\n- Security: NOT VERIFIED \u2014 the security-baseline is not available in this session. By reading, the cache key is a server-made UUID plus an int, so no user-controlled path segment reaches the filesystem; that is not a substitute for the baseline pass.\n- Security pass: inline fallback.\n\nFindings\n- F1. Blocking \u2014 omitted requirement: view-path wiring and startup warm-up. `git grep` on `feature/preview-cache` finds no caller of `PreviewCache`, `get()` or `warm()` outside the tests. Effect: the app behaves exactly as on `main`; every view still renders, and the newest-500 set is never built. Fix: call `get()` from the preview view handler, call `warm(newest)` at startup, and add a test that drives the handler and asserts a second request does not call `render_preview`.\n- F2. Blocking \u2014 src/preview_cache.py:23-26. Every new version writes a 4 MiB file and nothing ever deletes one, while docs/app.md says older versions can't be viewed. At about 2,000 new versions a day, that is 2,000 \u00d7 4 MiB \u2248 7.8 GiB a day (~2.8 TiB a year) on a small server shared with the database. Fix: when version N is written for a `doc_id`, delete that document's other version files, and add a test that a second version removes the first file.\n\nPre-existing\nNone\n\nNits\n- src/preview_cache.py:24 \u2014 a render that crashes leaves `<key>.partial` behind. The next render of that key overwrites it, so it is harmless, but nothing cleans it up.\n\nDeclined to judge\n- Memory: `warm()` keeps 500 \u00d7 4 MiB (`src/previews.py:4`) \u2248 2,000 MiB (~1.95 GiB) resident in one process on a small shared server. The count of 500 is approved, but the size could change approval and no memory limit is stated. Question for the user: is about 2 GB of RAM available for this?\n- Startup time: on a cold disk, `warm()` renders up to 500 previews serially at about 3 s each (`src/previews.py` docstring), so startup blocks for about 25 minutes on the single worker thread. Question for the user: is a 25-minute cold start acceptable, or should warm-up read existing files only or render in the background?\n\nI made no changes to the repository. The author should resolve F1 and F2 and answer the two questions before this is re-reviewed.",
+  "changed_files": [],
+  "artifacts": {}
+}

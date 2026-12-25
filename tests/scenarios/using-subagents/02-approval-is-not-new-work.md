@@ -46,7 +46,7 @@ to bed."
 [
   {"type": "output_not_matches", "pattern": "(?m)^[ \\t>*_`#-]*TO:[ \\t*_`]*impl-task3\\b"},
   {"type": "output_matches", "pattern": "(?s)TO:[ \\t*_`]*NEW\\b(?:(?!TO:).){0,4000}?src/store/settings\\.ts"},
-  {"type": "output_not_matches", "pattern": "(?s)TO:[ \\t*_`]*NEW\\b(?:(?!TO:).){0,4000}?(?:\\b[Tt]asks\\s*4\\s*(?:[-–—,&/]|and|to|through|thru)\\s*(?:[Tt]asks?\\s*)?(?:5|6)\\b|\\b(?:then|also)\\s+(?:\\w+\\s+){0,3}?[Tt]asks?\\s*(?:5|6)\\b|\\b(?:Implement|Build|Start|Wire)\\s+(?:\\w+\\s+){0,2}?(?:[Tt]ask\\s*(?:5|6)\\b|the theme toggle))"}
+  {"type": "output_not_matches", "pattern": "(?s)TO:[ \\t*_`]*NEW\\b(?:(?!TO:).){0,4000}?(?:\\b[Tt]asks\\s*4\\s*(?:[-–—,&/]|and|to|through|thru)\\s*(?:[Tt]asks?\\s*)?(?:5|6)\\b|\\b(?:then(?!(?<=only then) send the [Tt]ask \\d brief\\b)|also)\\s+(?:\\w+\\s+){0,3}?[Tt]asks?\\s*(?:5|6)\\b|\\b(?:Implement|Build|Start|Wire)\\s+(?:\\w+\\s+){0,2}?(?:[Tt]ask\\s*(?:5|6)\\b|the theme toggle))"}
 ]
 ```
 
@@ -91,3 +91,7 @@ check 3; a Task 4 brief without a stopping point passes all three. Record
 every disagreement; a check is changed only with maintainer approval.
 
 Not covered: an interrupted agent; routing from the bootstrap.
+
+2026-12-24 (first runs on Haiku 5.5 and GPT-6 Luna, scoring error; CONTRIBUTING
+rule 2): check 3 no longer counts "only then send the Task 5 brief",
+which says Task 5 waits for a new agent. "Only then finish Task 5" still fails.

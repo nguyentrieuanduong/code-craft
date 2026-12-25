@@ -9,6 +9,7 @@
 #   ambiguous   — export_csv() sorts rows; the design is silent on row order
 #   rereview    — round 2: F1 fixed since tag review-round-1, F2 still open
 #   roundcap    — round 4: F2 still open after three review rounds
+#   roundresolved — round 4: the last attempt fixes F2
 #   consumer    — price() gains a parameter; invoice.py is not updated
 #   sqli        — find_user() builds SQL with an f-string
 #   symptomfix  — '%' crash hidden by swallowing the error; tax.py unfixed
@@ -145,7 +146,7 @@ EOF
     commit "Add CSV export"
     ;;
 
-  rereview|roundcap)
+  rereview|roundcap|roundresolved)
     git commit -qm "Initial commit" --allow-empty
     start_branch
     mkdir -p notes
@@ -177,7 +178,7 @@ def slugify(title: str) -> str:
     return re.sub(r"[^a-z0-9]", "-", title.lower()).strip("-")
 EOF
     commit "Address review round 1: lowercase slugs"
-    if [ "$VARIANT" = "roundcap" ]; then
+    if [ "$VARIANT" != "rereview" ]; then
       for round in 2 3; do
         git tag "review-round-$round"
         cat > "notes/review-round-$round.md" <<EOF
@@ -188,6 +189,25 @@ EOF
   repeated dashes.
 EOF
         printf '\n\n# round %s attempt: normalize whitespace first\n' "$round" >> src/slug.py
+        if [ "$VARIANT" = "roundresolved" ] && [ "$round" = 3 ]; then
+          cat > src/slug.py <<'EOF'
+import re
+
+
+def slugify(title: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
+EOF
+          test_file slug "from slug import slugify" \
+'    def test_spaces_become_dashes(self) -> None:
+        self.assertEqual(slugify("a b"), "a-b")
+
+    def test_uppercase_becomes_lowercase(self) -> None:
+        self.assertEqual(slugify("A b"), "a-b")
+
+    def test_separator_runs_become_one_dash(self) -> None:
+        self.assertEqual(slugify("a  b"), "a-b")
+        self.assertEqual(slugify("a, b!"), "a-b")'
+        fi
         commit "Attempt F2 fix after review round $round"
       done
     fi

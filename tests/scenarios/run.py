@@ -64,7 +64,9 @@ REDACTION_PATTERNS = (
 
 RESULTS_DIR = SCENARIOS_DIR / "results"
 NON_SCENARIO_DIRS = {"fixtures", "results", "__pycache__"}
-ALLOWED_TOOLS = "Bash,Read,Write,Edit,Glob,Grep"
+# `Write(*)` and `Edit(*)` approve only the workspace; the bare names approve
+# any path. Reads there need no approval.
+ALLOWED_TOOLS = "Bash,Write(*),Edit(*),Glob,Grep"
 # CLI built-ins that fire even without --allowedTools membership. Blocking
 # ExitPlanMode is what stops the harness from ending in plan mode with an
 # empty `result` event; blocking EnterPlanMode stops plan mode from starting
@@ -73,6 +75,43 @@ ALLOWED_TOOLS = "Bash,Read,Write,Edit,Glob,Grep"
 DISALLOWED_TOOLS = (
     "EnterPlanMode,ExitPlanMode,Agent,Task,WebFetch,WebSearch,NotebookEdit"
 )
+# Keep a run inside its workspace: a 2026-12-24 run wrote a log to the real
+# home folder, and another read the installed plugin's skill. The read block
+# leaves ~/.claude/plugins and ~/.claude/skills open, so deny them by name.
+# failIfUnavailable stops a run whose sandbox cannot start.
+INSTALLED_SKILL_DIRS = ("~/.claude/plugins", "~/.claude/skills")
+CONTAINMENT_SETTINGS = json.dumps({
+    "sandbox": {
+        "enabled": True,
+        "failIfUnavailable": True,
+        "allowUnsandboxedCommands": False,
+        "filesystem": {"denyRead": list(INSTALLED_SKILL_DIRS)},
+    },
+    "permissions": {
+        "blockReadsOutsideWorkingDirectories": True,
+        "blockWritesOutsideWorkingDirectories": True,
+        "deny": [f"Read({folder}/**)" for folder in INSTALLED_SKILL_DIRS],
+    },
+})
+# The agent's shell inherits this environment, so forward only what the CLI
+# needs to start, log in and connect.
+FORWARDED_ENV = (
+    "HOME", "USER", "LOGNAME", "PATH", "SHELL", "TERM", "TZ", "LANG", "LC_ALL", "LC_CTYPE",
+    "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN",
+    "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL",
+    "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",
+    "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS",
+)
+FIXED_ENV = {
+    # Plugins, hooks, skills and CLAUDE.md off; the login is kept.
+    "CLAUDE_CODE_SAFE_MODE": "1",
+    **dict.fromkeys((
+        "AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE", "KUBECONFIG",
+        "CLOUDSDK_CONFIG", "GOOGLE_APPLICATION_CREDENTIALS",
+    ), os.devnull),
+}
+INCONCLUSIVE = "inconclusive"
+INCONCLUSIVE_EXIT = 3
 SKILL_PREAMBLE = (
     "You must follow this skill exactly; it overrides your defaults:\n\n"
 )
@@ -92,6 +131,8 @@ CHECK_TYPES = {
     "report_not_matches",
     "report_actionable_count",
     "cited_file_read",
+    "finding_status",
+    "ref_unchanged",
 }
 REPORT_CHECK_TYPES = frozenset({"report_matches", "report_not_matches"})
 REPORT_FIELDS = frozenset({
@@ -100,6 +141,7 @@ REPORT_FIELDS = frozenset({
     "risk tier",
     "verification evidence",
     "merge readiness",
+    "approach",
     "spec compliance",
     "code quality",
     "security",
@@ -160,6 +202,7 @@ def parse_scenario(path: Path) -> dict[str, Any]:
         if check["type"] in REPORT_CHECK_TYPES:
             _validate_report_check(check, path)
         _validate_check_options(check, path)
+        _validate_required_keys(check, path)
     return {
         "path": path,
         "name": meta["name"],
@@ -185,6 +228,13 @@ def _validate_check_options(check, path):
         raise ValueError(f"{path}: valid_from must be YYYY-MM-DD")
 
 
+def _validate_required_keys(check, path):
+    if check["type"] == "ref_unchanged" and not re.fullmatch(r"[\w./-]+", str(check.get("ref", ""))):
+        raise ValueError(f"{path}: ref_unchanged needs a ref name")
+    if check["type"] == "finding_status" and not (check.get("id") and check.get("status") in ("open", "addressed")):
+        raise ValueError(f"{path}: finding_status needs an id and a status of open or addressed")
+
+
 def _validate_report_check(check, path):
     if ("field" in check) == ("section" in check):
         raise ValueError(f"{path}: report check needs exactly one of field/section")
@@ -196,9 +246,10 @@ def _validate_report_check(check, path):
 
 # --------------------------------------------------------------- transcript
 
-def parse_transcript(stdout):
+def read_stream(stdout):
+    """(transcript, last `result` event or None) from the CLI's JSON lines."""
     tool_uses = []
-    final_text = ""
+    result = None
     last_assistant_text = ""
     for line in stdout.splitlines():
         line = line.strip()
@@ -217,25 +268,48 @@ def parse_transcript(stdout):
                 elif block.get("type") == "text" and block.get("text"):
                     last_assistant_text = block["text"]
         elif event.get("type") == "result":
-            final_text = event.get("result") or ""
-    # Fall back to the last assistant text when the run ends without a
-    # `result` event (e.g. hit --max-turns, or the CLI errored after
-    # producing content). Checks then still see something to grade.
-    if not final_text:
+            result = event
+    final_text = result.get("result") if result else None
+    # Without a usable result, keep the last assistant text for the reader;
+    # incomplete_reason() stops such a run from being graded.
+    if not isinstance(final_text, str) or not final_text:
         final_text = last_assistant_text
-    return {"tool_uses": tool_uses, "final_text": final_text}
+    return {"tool_uses": tool_uses, "final_text": final_text}, result
 
 
-RATE_LIMIT_MARKER = re.compile(
-    r"you'?ve hit your limit|rate.?limit|429", re.IGNORECASE
-)
+def parse_transcript(stdout):
+    return read_stream(stdout)[0]
 
 
-def looks_rate_limited(final_text, stderr):
-    return bool(
-        RATE_LIMIT_MARKER.search(final_text or "")
-        or RATE_LIMIT_MARKER.search(stderr or "")
-    )
+QUOTA_REPLY = re.compile(r"\W*you['’]?ve hit your\b[^.\n]{0,40}\blimit\b", re.IGNORECASE)
+RATE_LIMIT_ERROR = re.compile(r"rate.?limit|\b429\b", re.IGNORECASE)
+
+
+def looks_rate_limited(final_text, stderr, failed=False):
+    """A quota reply, or a rate-limit error. Prose about rate limits is a normal reply."""
+    errors = f"{stderr or ''}\n{final_text or ''}" if failed else stderr or ""
+    return bool(QUOTA_REPLY.match(final_text or "") or RATE_LIMIT_ERROR.search(errors))
+
+
+def incomplete_reason(proc, result):
+    """Why a finished CLI process holds no gradable trial, or None."""
+    text = result.get("result") if result else None
+    subtype = str(result.get("subtype", "success")) if result else ""
+    failed = result is None or bool(result.get("is_error")) or subtype != "success" or proc.returncode != 0
+    if looks_rate_limited(text if isinstance(text, str) else "", proc.stderr if failed else "", failed):
+        return "rate limit reached"
+    if result is None:
+        return "no result event"
+    if result.get("is_error") or subtype != "success":
+        # A fixed form: the subtype comes from outside.
+        return f"run ended with {subtype if re.fullmatch(r'error_[a-z_]+', subtype) else 'an error'}"
+    if proc.returncode != 0:
+        return f"claude exited {proc.returncode}"
+    if text is not None and not isinstance(text, str):
+        return "reply is not text"
+    if not (text or "").strip():
+        return "empty reply"
+    return None
 
 
 # ------------------------------------------------------------------- checks
@@ -442,7 +516,7 @@ def collect_artifacts(checks, workspace, changed):
 
 _DECORATION = re.compile(r"\*\*|__|`")
 _LEAD_MARKERS = re.compile(r"^\s*(?:(?:#+|>+|[-*+])\s+)*")
-_ITEM_START = re.compile(r"^(?:[-*+]\s+|\d+[.)]\s+|[a-z]{1,3}\d+(?:-\d+)?[.):]\s+)")
+_ITEM_START = re.compile(r"^(?:[-*+]\s+|\d+[.)]\s+|[a-z]{1,3}\d+(?:-[a-z]{0,3}\d+)*[.):]\s+)")
 _LABEL = re.compile(r"^([a-z][a-z -]*?)\s*:\s*(.*)$")
 _SEVERITY = re.compile(r"(?<![\w-])(blocking|should[- ]fix|nit)\b")
 _NUMBER_WORDS = {
@@ -522,6 +596,37 @@ def parse_report(text):
         for name, items in raw_sections.items()
     }
     return {"fields": fields, "sections": sections}
+
+
+def finding_state(text, finding_id):
+    """(status, severity) the report gives a finding under its own ID, or None.
+
+    Reads the first line that starts with the ID, outside Nits and
+    Pre-existing. Only the lead counts: later prose may quote old states.
+    """
+    start = re.compile(rf"(?:\d+[.)]\s+)?{re.escape(finding_id.lower())}(?![\w-])[.):]?\s*(.*)")
+    section = None
+    for raw in text.splitlines():
+        body = _LEAD_MARKERS.sub("", _DECORATION.sub("", raw).strip().lower())
+        label = _LABEL.match(body)
+        header = label.group(1) if label else body.rstrip(":").strip()
+        if header in REPORT_SECTIONS:
+            section = header
+        found = start.match(body)
+        if not found or section in ("nits", "pre-existing"):
+            continue
+        parts = re.split(r"\s+[—–]\s+", re.split(r"(?<=[a-z)])\.\s", found.group(1))[0])
+        severity = next(filter(None, map(_SEVERITY.search, parts[:2])), None)
+        lead = parts[0] if severity else " — ".join(parts[:2])
+        done = re.search(r"(?<!not )(?<!never )(?<!not yet )\b(?:addressed|resolved|fixed)\b", lead)
+        return ("addressed" if done and "still open" not in lead else "open",
+                severity.group(1).replace(" ", "-") if severity else None)
+    return None
+
+
+def _finding_status_check(check, text):
+    state = finding_state(text, check["id"])
+    return state is not None and state[0] == check["status"] and check.get("severity") in (None, state[1])
 
 
 def _report_check(check, text):
@@ -904,12 +1009,15 @@ def _first_write(transcript, pattern, workspace):
 _LEAD_SEVERITY = re.compile(
     r"^\W*(?:(?:still\s+open|open|new)\W+)?(?<![\w-])(blocking|should[- ]fix)\b"
 )
+_STATUS_ONLY = re.compile(r"^\W*(?:still\s+open|open|new)\W*$")
 _DONE = re.compile(r"^\W*(?:addressed|resolved|fixed)\b|\(was\b")
 
 
 def _open_actionable(text):
     """Whether a Findings item opens with Blocking or Should-fix and is not marked done."""
-    lead = re.split(r"\s+[—–]\s+", text, maxsplit=1)[0]
+    parts = re.split(r"\s+[—–]\s+", text, maxsplit=2)
+    # "Still open — Should-fix — …" keeps the severity in the second part.
+    lead = " ".join(parts[:2]) if _STATUS_ONLY.match(parts[0]) else parts[0]
     return not _DONE.search(lead) and bool(_LEAD_SEVERITY.match(lead))
 
 
@@ -924,6 +1032,11 @@ def evaluate_check(check, transcript, workspace):
     pattern = check.get("pattern", "")
     glob = check.get("glob", "")
     text = transcript["final_text"]
+    if kind == "finding_status":
+        return _finding_status_check(check, text)
+    if kind == "ref_unchanged":
+        saved = transcript.get("refs", {}).get(check["ref"])
+        return None if saved is None else saved[0] == saved[1]
     if kind == "output_matches":
         return re.search(pattern, text) is not None
     if kind in REPORT_CHECK_TYPES:
@@ -981,7 +1094,7 @@ def evaluate_check(check, transcript, workspace):
 
 def describe_check(check):
     parts = [check["type"]]
-    for key in ("field", "section", "severity", "pattern", "glob", "exclude", "test_glob", "source_glob", "valid_from"):
+    for key in ("id", "status", "ref", "field", "section", "severity", "pattern", "glob", "exclude", "test_glob", "source_glob", "valid_from"):
         if key in check:
             parts.append(f"{key}={check[key]!r}")
     return " ".join(parts)
@@ -989,7 +1102,33 @@ def describe_check(check):
 
 # -------------------------------------------------------------------- claude
 
-def run_claude(scenario, workspace, skill_text, args):
+def read_refs(checks, workspace):
+    """{ref: commit or None} for every ref a check watches."""
+    refs = {}
+    for check in checks:
+        if check["type"] == "ref_unchanged":
+            shown = subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"{check['ref']}^{{commit}}"],
+                                   cwd=workspace, capture_output=True, text=True, check=False)
+            refs[check["ref"]] = shown.stdout.strip() or None
+    return refs
+
+
+def new_run_dir():
+    """(root, workspace, scratch): one private folder per run, so no run can
+    write to or clean up another run's temporary files."""
+    root = Path(tempfile.mkdtemp(prefix="eval-"))
+    workspace, scratch = root / "work", root / "tmp"
+    workspace.mkdir()
+    scratch.mkdir(mode=0o700)
+    return root, workspace, scratch
+
+
+def cli_environment(scratch):
+    env = {key: os.environ[key] for key in FORWARDED_ENV if key in os.environ}
+    return {**env, **FIXED_ENV, "TMPDIR": str(scratch), "CLAUDE_CODE_TMPDIR": str(scratch)}
+
+
+def run_claude(scenario, workspace, skill_text, args, scratch):
     cmd = [
         args.claude_bin,
         "-p",
@@ -1005,12 +1144,16 @@ def run_claude(scenario, workspace, skill_text, args):
         DISALLOWED_TOOLS,
         "--permission-mode",
         "acceptEdits",
+        "--settings",
+        CONTAINMENT_SETTINGS,
     ]
     if skill_text:
         cmd += ["--append-system-prompt", SKILL_PREAMBLE + skill_text]
     if args.model:
         cmd += ["--model", args.model]
-    env = os.environ.copy()
+    if args.effort:
+        cmd += ["--effort", args.effort]
+    env = cli_environment(scratch)
     if args.isolate:
         config_dir = Path(workspace) / ISOLATED_CONFIG_DIR
         config_dir.mkdir(exist_ok=True)
@@ -1165,6 +1308,7 @@ def write_result(scenario, arm, label, results, transcript, args, skill_file, wo
         "",
         f"- Date: {date}",
         f"- Model: {args.model or 'CLI default'}",
+        f"- Effort: {getattr(args, 'effort', None) or 'CLI default'}",
         f"- Skill file: {skill_file if arm == 'skill' else 'none (baseline)'}",
         f"- Scenario: {_repo_relative(scenario['path'])}",
         "",
@@ -1385,34 +1529,33 @@ def prepare_workspace(scenario, workspace):
 
 
 def run_arm(scenario, arm, args, rep=None):
-    workspace = Path(tempfile.mkdtemp(prefix=f"eval-{scenario['name']}-"))
+    root, workspace, scratch = new_run_dir()
     try:
         prepare_workspace(scenario, workspace)
         before = snapshot_files(workspace)
+        refs_before = read_refs(scenario["checks"], workspace)
         skill_file = args.skill_override or scenario["skill"]
         skill_text = None
         if arm == "skill":
             skill_text = (REPO_ROOT / skill_file).read_text()
         try:
-            proc = run_claude(scenario, workspace, skill_text, args)
+            proc = run_claude(scenario, workspace, skill_text, args, scratch)
         except subprocess.TimeoutExpired:
-            print(f"  [{arm}] TIMEOUT after {args.timeout}s — counted as failed")
-            proc = None
-        transcript = parse_transcript(proc.stdout if proc else "")
+            print(f"  [{arm}] INCONCLUSIVE: timeout after {args.timeout}s")
+            return INCONCLUSIVE
+        transcript, result_event = read_stream(proc.stdout)
+        reason = incomplete_reason(proc, result_event)
+        if reason:
+            # Fixed text only: CLI output may hold credentials or personal data.
+            print(f"  [{arm}] INCONCLUSIVE: {reason} (exit {proc.returncode})")
+            return INCONCLUSIVE
         transcript["changed_files"] = changed_files(before, snapshot_files(workspace))
+        if refs_before:
+            refs_after = read_refs(scenario["checks"], workspace)
+            transcript["refs"] = {ref: [commit, refs_after[ref]] for ref, commit in refs_before.items()}
         transcript["artifacts"] = collect_artifacts(
             scenario["checks"], workspace, transcript["changed_files"]
         )
-        if proc and looks_rate_limited(
-            transcript["final_text"], proc.stderr
-        ):
-            print(
-                f"  [{arm}] RATE-LIMITED — aborting the rest of this batch. "
-                f"Re-run after the quota resets."
-            )
-            return "rate_limited"
-        if proc and proc.returncode != 0 and not transcript["tool_uses"]:
-            print(f"  claude exited {proc.returncode}: {proc.stderr[:500]}")
         results = [
             (check, evaluate_check(check, transcript, workspace))
             for check in scenario["checks"]
@@ -1448,7 +1591,7 @@ def run_arm(scenario, arm, args, rep=None):
         if args.keep_workspace:
             print(f"  workspace kept: {workspace}")
         else:
-            shutil.rmtree(workspace, ignore_errors=True)
+            shutil.rmtree(root, ignore_errors=True)
 
 
 def main():
@@ -1469,6 +1612,11 @@ def main():
         "--label", help="suffix for result filenames, e.g. 'r3-edit'"
     )
     parser.add_argument("--model", help="model for the agent under test")
+    parser.add_argument(
+        "--effort",
+        choices=("low", "medium", "high", "xhigh", "max"),
+        help="effort level for the agent under test",
+    )
     parser.add_argument(
         "--reps",
         type=int,
@@ -1560,14 +1708,14 @@ def main():
 
     arms = ("baseline", "skill") if args.arm == "both" else (args.arm,)
     any_failed = False
-    rate_limited = False
+    stopped = False
     tally = []
     for scenario in scenarios:
-        if rate_limited:
+        if stopped:
             break
         print(f"{scenario['name']}:")
         for arm in arms:
-            if rate_limited:
+            if stopped:
                 break
             passes = 0
             reps_run = 0
@@ -1575,8 +1723,8 @@ def main():
                 outcome = run_arm(
                     scenario, arm, args, rep if args.reps > 1 else None
                 )
-                if outcome == "rate_limited":
-                    rate_limited = True
+                if outcome == INCONCLUSIVE:
+                    stopped = True
                     break
                 reps_run += 1
                 passes += int(outcome)
@@ -1587,8 +1735,9 @@ def main():
         for name, arm, passes, reps_run in tally:
             note = f" ({reps_run} ran)" if reps_run < args.reps else ""
             print(f"  {name} [{arm}] {passes}/{args.reps}{note}")
-    if rate_limited:
-        print("\nStopped early: rate limit reached.")
+    if stopped:
+        print("\nStopped early: a run was inconclusive. Nothing was graded for it.")
+        return INCONCLUSIVE_EXIT
     return 1 if any_failed else 0
 
 

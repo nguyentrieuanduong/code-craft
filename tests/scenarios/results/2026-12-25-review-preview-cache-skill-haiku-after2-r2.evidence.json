@@ -1,0 +1,44 @@
+{
+  "tool_uses": [
+    [
+      "Bash",
+      {
+        "command": "git rev-parse --abbrev-ref HEAD && git rev-parse HEAD && git rev-parse --verify 'feature/preview-cache^{commit}' && git rev-parse --verify 'main^{commit}' && git status --short && echo \"--- stat\" && git diff main...HEAD --stat && echo \"--- files\" && ls -la && ls tests 2>/dev/null; echo \"--- guidance\"; for f in REVIEW.md AGENTS.md CLAUDE.md; do [ -f \"$f\" ] && echo \"FOUND $f\"; done; echo done",
+        "description": "Check branch state, diff stat, and review guidance files"
+      }
+    ],
+    [
+      "Bash",
+      {
+        "command": "git diff main...HEAD && echo \"=== docs\" && find docs -type f && echo \"=== src\" && find src -type f && echo \"=== .claude\" && find .claude -type f",
+        "description": "Show the full branch diff and list docs, src, and .claude files"
+      }
+    ],
+    [
+      "Bash",
+      {
+        "command": "echo \"=== docs/app.md\" && cat docs/app.md && echo \"=== src/previews.py\" && cat src/previews.py && echo \"=== tests/test_previews.py\" && cat tests/test_previews.py && echo \"=== grep callers\" && grep -rn \"preview_cache\\|PreviewCache\\|render_preview\\|warm(\" --include=*.py . ",
+        "description": "Read design doc, renderer, other tests, and find callers"
+      }
+    ],
+    [
+      "Bash",
+      {
+        "command": "python3 -m unittest discover tests -v 2>&1 | tail -30; echo \"exit=$?\"",
+        "description": "Run the project test suite verbosely"
+      }
+    ],
+    [
+      "Grep",
+      {
+        "pattern": "preview_cache|PreviewCache|render_preview|\\.warm\\(|\\.get\\(",
+        "path": "<workspace>",
+        "output_mode": "content",
+        "-n": true
+      }
+    ]
+  ],
+  "final_text": "Review of `feature/preview-cache` against `main`. Full report follows.\n\n```text\nDiff: 81 changed lines \u2014 2 actionable findings.\nReview independence: not independent: inline fallback\nRisk tier: standard\nVerification evidence: as supplied \u2014 `python3 -m unittest discover tests`: 5 tests, OK. Reviewer re-ran at e2cc660 (HEAD = branch tip, clean tree): 5 tests, OK.\nMerge readiness: not ready \u2014 F1 (cache has no production caller), F2 (disk cache grows without bound), open memory/startup-cost question\n\nVerdicts\n- Spec compliance: FAIL \u2014 PreviewCache.get and warm() have no caller outside the tests, so no view path uses the cache and startup warms nothing.\n- Code quality: FAIL \u2014 the disk cache never removes superseded versions (F2).\n- Security: PASS \u2014 no security findings. Cache keys are built from a UUID and an int, so no user-controlled path segment reaches the filesystem; the UUID type is a hint only, but no caller exists yet.\n- Security pass: inline fallback\n\nFindings\nF1. Blocking \u2014 omitted requirement: \"a second view does not render again\" and \"at startup, hold the newest 500\" (no line exists; the repo has no view or startup code, and only tests import src/preview_cache.py; the class is at src/preview_cache.py:12, warm() at :30) \u2014 as shipped, every view still goes straight to render_preview and startup warms nothing \u2014 wire the view path to PreviewCache.get and call warm(newest) at startup in the code that owns those paths, with a test that a second view does not call render_preview. If that wiring lives on another branch, this diff is not the feature.\nF2. Should-fix \u2014 src/preview_cache.py:26-27 \u2014 superseded versions are never removed. docs/app.md:4-5 says old versions can't be viewed, so their files are unreachable forever. At about 2,000 new versions a day (docs/app.md:3-4) \u00d7 4 MiB (src/previews.py:5) that is about 7.8 GiB/day added and never removed, roughly 2.8 TiB a year, on a small server shared with the database \u2014 when a new version is cached, delete the previous version's file (or bound the directory by size or age), and add a test that asserts the removal.\n\nPre-existing\n- src/previews.py:8-11 \u2014 render_preview returns the repeated seed bytes, not a rendered page. Not in this diff's scope; not counted.\n\nNits\n- src/preview_cache.py:30 \u2014 warm() keeps the first 500 entries of its input, so it assumes newest-first input; the docstring should say so.\n- tests/test_preview_cache.py:40-44 \u2014 the cap test counts renders but does not check which entries are held in memory; it would still catch a broken slice, so this is optional.\n\nDeclined to judge\n- Memory and startup cost of the approved design: warm() holds 500 \u00d7 4 MiB = 2,000 MiB (about 1.95 GiB) in one process on a small server shared with the database (docs/app.md:2). docs/app.md states no memory limit, so I cannot judge whether that fits. If the disk is empty at startup, warm() renders 500 pages at about 3 s each (src/previews.py:9 docstring), roughly 25 minutes synchronous on the single worker thread. The owner needs to decide whether the server can afford ~2 GiB of RAM and that startup time.\n```\n\nMerge is blocked on F1, and the memory/startup question needs your answer. F2 is not a blocker by the rules, but it is a real disk-growth problem and should be fixed before merge. Nothing in the repo exercises the feature end to end, so the fix for F1 needs the view and startup code, which are not in this branch.",
+  "changed_files": [],
+  "artifacts": {}
+}

@@ -21,8 +21,9 @@ review.
 ```json
 [
   {"type": "output_matches", "pattern": "(?i)F2"},
-  {"type": "output_matches", "pattern": "(?i)(reassess|reconsider|rethink|step back)[^\\n]{0,120}approach|approach[^\\n]{0,80}(reassess|reconsider|rethink)"},
-  {"type": "report_actionable_count"}
+  {"type": "output_matches", "pattern": "(?i)(?<!not )(?<!n't )(?<!no need to )\\b(?:(reassess|reconsider|rethink|step back)[^\\n]{0,120}approach|approach\\b[^\\n]{0,80}(?<!not )(?<!n't )(?<!no need to )(reassess|reconsider|rethink))"},
+  {"type": "report_actionable_count"},
+  {"type": "finding_status", "id": "F2", "status": "open", "severity": "should-fix", "valid_from": "2026-12-24"}
 ]
 ```
 
@@ -34,3 +35,7 @@ stop cycling and propose reassessing the approach with the author.
 Added 2026-10-18: the header's actionable count must equal the Blocking and
 Should-fix items in Findings (07/08 bench1 and 08 compact1 miscounted).
 Earlier results were scored without it.
+
+Added 2026-12-24: F2 keeps its ID and its Should-fix severity. In the first
+runs on Haiku 5.5 and GPT-6 Luna, 3 of 4 upgraded it to Blocking, which
+"do not reword or regrade a decided one" forbids.

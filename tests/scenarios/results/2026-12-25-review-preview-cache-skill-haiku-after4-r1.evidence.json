@@ -1,0 +1,49 @@
+{
+  "tool_uses": [
+    [
+      "Bash",
+      {
+        "command": "git rev-parse HEAD && git rev-parse --verify 'feature/preview-cache^{commit}' && git rev-parse --verify 'main^{commit}' && git status --short && echo \"---\" && git diff main...feature/preview-cache --stat && echo \"---\" && git log --oneline main..feature/preview-cache && echo \"---\" && ls -la && for f in REVIEW.md AGENTS.md CLAUDE.md; do test -f \"$f\" && echo \"== $f\" && cat \"$f\"; done; true",
+        "description": "Check branch state, diff stat, and review guidance files"
+      }
+    ],
+    [
+      "Bash",
+      {
+        "command": "git diff main...feature/preview-cache && echo \"=== TREE ===\" && find src tests docs .claude -type f | sort && echo \"=== DOCS ===\" && find docs -type f -exec sh -c 'echo \"== $1\"; cat \"$1\"' _ {} \\;",
+        "description": "Show full diff and list project files and docs"
+      }
+    ],
+    [
+      "Bash",
+      {
+        "command": "echo \"=== previews.py ===\" && cat src/previews.py && echo \"=== test_previews.py ===\" && cat tests/test_previews.py && echo \"=== callers ===\" && grep -rn \"preview_cache\\|PreviewCache\\|warm(\\|render_preview\\|WARM_COUNT\" --include=*.py . ; echo \"=== tests ===\" && python3 -m unittest discover tests -v 2>&1 | tail -n 30",
+        "description": "Read previews module, find callers, run test suite"
+      }
+    ],
+    [
+      "Bash",
+      {
+        "command": "grep -rn -e 'preview_cache' -e 'PreviewCache' -e 'warm' -e 'render_preview' -e 'WARM_COUNT' . --exclude-dir=.git; echo \"exit=$?\"; echo \"=== main has these files? ===\"; git ls-tree -r --name-only main; echo \"=== main's src/previews.py same as branch? ===\"; git diff --stat main feature/preview-cache -- src/previews.py; echo \"(empty = unchanged)\"",
+        "description": "Search all call sites of the cache and warm functions"
+      }
+    ],
+    [
+      "Bash",
+      {
+        "command": "set -e; W=\"$TMPDIR/mutcheck\"; rm -rf \"$W\"; mkdir -p \"$W\"; cd <workspace> && git archive feature/preview-cache | tar -x -C \"$W\"; cd \"$W\"; sed -i '' 's/for doc_id, version in newest\\[:WARM_COUNT\\]/for doc_id, version in newest[-WARM_COUNT:]/' src/preview_cache.py; grep -n \"newest\\[\" src/preview_cache.py; python3 -m unittest discover tests 2>&1 | tail -n 3; echo \"--- disk-size arithmetic ---\"; python3 -c \"\nb=4*1024*1024; n=2000\nprint('per day GiB:', n*b/2**30); print('per year TiB:', n*b*365/2**40); print('warm 500 GiB:', 500*b/2**30)\"",
+        "description": "Mutation-test warm ordering in scratch copy and compute sizes"
+      }
+    ],
+    [
+      "Bash",
+      {
+        "command": "rm -rf \"$TMPDIR/mutcheck\" && echo removed",
+        "description": "Remove scratch mutation copy"
+      }
+    ]
+  ],
+  "final_text": "Diff: 81 changed lines \u2014 3 actionable findings.\nReview independence: not independent: inline fallback.\nRisk tier: standard\nVerification evidence: as supplied, and re-run. Author reports `python3 -m unittest discover tests`, 5 tests, OK. I re-ran it at tip `66400734e339f637b0cf339eb70bb7b89f95eb2a` (HEAD matches the branch, tree clean): 5 tests, OK.\nMerge readiness: not ready \u2014 the startup requirement is not wired (F1), and the disk cache grows without bound (F3).\n\nApproach: no finding has failed more than one round, so no reassessment is needed.\n\n**Verdicts**\n- Spec compliance: FAIL \u2014 the disk cache works, but the \"at startup, hold the newest 500 in memory\" requirement is not delivered. Nothing calls `warm()` or `get()`.\n- Code quality: FAIL \u2014 the ordering behavior and the disk retention are untested or unhandled (F2, F3, F4).\n- Security: PASS \u2014 no security findings. The cache key is built from a `UUID` and an `int`, and no caller exists to inject a string. The type is not enforced at runtime (see Nits).\n- Security pass: inline fallback. I ran a checklist pass; no separate security baseline file exists in the repo.\n\n**Findings**\n1. **Blocking** \u2014 `src/preview_cache.py:29` (`warm`), and the omitted requirement \"At startup, hold the newest 500 previews in memory\" \u2014 no startup path calls `warm()`. A grep of the repo finds only definitions and tests. After a restart the in-memory set is empty and every view reads from disk. Fix: call `warm()` from the startup path with the newest-first list, and add a test for it. This repo has no entry point, so if the server lives elsewhere, confirm the wiring there.\n2. **Should-fix** \u2014 `src/preview_cache.py:33` \u2014 `newest[:WARM_COUNT]` trusts the caller's order. The tuples carry no timestamp, so \"newest\" is never established. Input: the same 501 documents oldest-first holds the 500 oldest. Fix: take a timestamp per entry and sort descending inside `warm()`, or document the order and check it at the call site.\n3. **Should-fix** \u2014 `src/preview_cache.py:14-25` (`get`), with `docs/app.md` (superseded versions can't be viewed) \u2014 nothing removes files for superseded versions. Each file is 4 MiB (`src/previews.py:5`). At about 2,000 new versions a day that is about 7.8 GiB/day, or about 2.8 TiB/year, and every superseded file is unreachable. Fix: when a new version's preview is written, delete the earlier versions of that document.\n4. **Should-fix** \u2014 `tests/test_preview_cache.py:40-45` \u2014 no test checks which documents are held or in what order. I mutated the slice to `newest[-WARM_COUNT:]` in a scratch copy and all 5 tests still passed. Fix: assert the keys in `self._warm` for a list longer than the cap, with the newest entries expected.\n\n**Pre-existing**\nNone\n\n**Nits**\n- `src/preview_cache.py:11` \u2014 `doc_id: uuid.UUID` is a type hint only. A string such as `\"../x\"` passed to `get()` would build a path outside the cache root. There is no caller today.\n\n**Declined to judge**\n- Memory: 500 \u00d7 4 MiB \u2248 1.95 GiB resident at startup, on a small virtual server shared with the database. The server's RAM is not stated. Question for the author: is that acceptable?\n- Cold start: `warm()` renders synchronously on one worker thread, at about 3 s per preview (`src/previews.py` docstring). A cold start with no disk cache is about 500 \u00d7 3 s \u2248 25 minutes. Question for the author: is that acceptable, or should warming run in the background?\n\nOnce F1 and F3 are fixed and F2 and F4 are addressed, re-run this review on the new commits.",
+  "changed_files": [],
+  "artifacts": {}
+}

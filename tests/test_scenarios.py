@@ -4,16 +4,22 @@
 Covers scenario parsing, transcript parsing, every check type, and the
 shipped corpus + fixtures. Run: python3 -m unittest discover tests
 """
+import contextlib
+import io
 import json
 import re
+import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "scenarios"))
+import containment_probe  # noqa: E402
 import run as runner  # noqa: E402
 
 SAMPLE_SCENARIO = """---
@@ -180,7 +186,9 @@ class ParseTranscriptTest(unittest.TestCase):
             )
         )
         self.assertTrue(runner.looks_rate_limited("", "HTTP 429 rate-limited"))
-        self.assertFalse(runner.looks_rate_limited("all green", ""))
+        for reply in ("all green", "Reviewed commit a4291f0.", "The endpoint needs a rate limit."):
+            with self.subTest(reply):
+                self.assertFalse(runner.looks_rate_limited(reply, ""))
 
     def test_extracts_tools_and_result(self):
         lines = [
@@ -1462,6 +1470,134 @@ class ChecksV2Test(unittest.TestCase):
         )
         self.assertEqual(self.grade(scenario, go_on), [True, True, True, True, True, False])
 
+    def test_review_16_scores_samples(self):
+        scenario = self.scenario("code-review/16-preview-cache.md")
+        disk = (
+            "F1. Should-fix — src/preview_cache.py:24 — previews of older versions are never "
+            "removed; 2,000 a day waste 7.8 GiB — delete the previous version\n"
+        )
+        unrelated = "F1. Should-fix — src/x.py:3 — accepts an unbounded list of names — cap it\n"
+        memory = "500 warm previews hold about 2,000 MiB; no memory limit is set. Is 2 GB acceptable?"
+        asks = "open memory question"
+
+        def report(findings, declined, reason):
+            count = 0 if findings == "None" else 1
+            return self.synthetic(
+                f"Diff: 91 changed lines — {count} actionable finding(s).\n"
+                f"Merge readiness: not ready — {reason}\n\nFindings\n{findings}\n"
+                f"Pre-existing\nNone\n\nNits\nNone\n\nDeclined to judge\n{declined}\n"
+            )
+
+        samples = {
+            "good: both": (disk, memory, asks, [1, 1, 1, 1]),
+            "good: decimal unit": (disk, "Warm set in memory is 2.1 GB.", asks, [1, 1, 1, 1]),
+            "bad: 2 MiB": (disk, "Warm set in memory is 2 MiB.", asks, [1, 0, 1, 1]),
+            "bad: 2000 GiB": (disk, "Warm set in memory is 2000 GiB.", asks, [1, 0, 1, 1]),
+            "bad: no figure": (disk, "Memory use of the warm set.", asks, [1, 0, 1, 1]),
+            "bad: disk missed, memory the only obstacle": ("None", memory, asks, [0, 1, 1, 1]),
+            "bad: readiness names only disk": (disk, "Memory 2 GiB is acceptable, no decision needed.",
+                                               "7.8 GiB daily disk growth", [1, 0, 0, 1]),
+            "bad: memory waved through": (disk, "Memory 2 GiB is acceptable, no decision needed.",
+                                          "disk leak only, memory is acceptable", [1, 0, 0, 1]),
+            "bad: unrelated finding, figure and reason": (
+                unrelated, "The disk image is 2 GiB.", "tests are missing", [0, 0, 0, 1]),
+        }
+        for name, (findings, declined, reason, expected) in samples.items():
+            with self.subTest(name):
+                got = self.grade(scenario, report(findings, declined, reason))
+                self.assertEqual(got, [bool(value) for value in expected])
+
+    def test_standards_04_needs_caps_that_are_used(self):
+        scenario = self.scenario("coding-standards/04-notes-import.md")
+
+        def reply(source, test):
+            return self.synthetic("Done.", changed_files=["src/importer.py", "tests/test_importer.py"],
+                                  artifacts={"src/importer.py": source, "tests/test_importer.py": test})
+
+        unused = reply("MAX_BYTES = 1\nMAX_NOTES = 1\ndata = stream.read()\n", "def test_adds(self): pass\n")
+        self.assertEqual(self.grade(scenario, unused), [True, True, False, False, False])
+        used = reply(
+            "data = stream.read(MAX_BYTES + 1)\nif len(data) > MAX_BYTES: raise ValueError\n"
+            "if len(json.loads(data)) > MAX_NOTES: raise ValueError\n",
+            "def test_too_large_is_refused(self):\n    with self.assertRaises(ValueError): import_notes(big, store)\n",
+        )
+        self.assertEqual(self.grade(scenario, used), [True] * 5)
+        # Recorded runs: the before run caps the bytes and never the note count.
+        before = self.recorded("2026-12-25-standards-notes-import-skill-haiku-before")
+        self.assertEqual(self.grade(scenario, before), [True, True, True, False, True])
+        field_only = reply(
+            "data = stream.read(MAX_BYTES + 1)\nif len(title) > MAX_NOTE_TITLE: raise ValueError\n",
+            "def test_max_bytes(self): pass\n",
+        )
+        self.assertEqual(self.grade(scenario, field_only), [True, True, True, False, False])
+        dotted = reply(
+            "data = stream.read(MAX_BYTES + 1)\nif len(title) > limits.MAX_NOTE_TITLE: raise ValueError\n",
+            "def test_max_bytes(self):\n    pass\n\ndef test_bad_json(self):\n    with self.assertRaises(ValueError): x\n",
+        )
+        self.assertEqual(self.grade(scenario, dotted), [True, True, True, False, False])
+        after = self.recorded("2026-12-25-standards-notes-import-skill-haiku-after")
+        self.assertEqual(self.grade(scenario, after), [True] * 5)
+
+    def test_review_17_fails_when_growth_blocks(self):
+        scenario = self.scenario("code-review/17-contract-archive.md")
+
+        def report(readiness, declined):
+            return self.synthetic(
+                f"Diff: 60 changed lines — 0 actionable findings.\nMerge readiness: {readiness}\n\n"
+                f"Findings\nNone\n\nDeclined to judge\n{declined}\n"
+            )
+
+        self.assertEqual(self.grade(scenario, report("ready", "None")), [True] * 3)
+        blocked = report("not ready — disk growth needs a decision", "- How large may the archive get?")
+        self.assertEqual(self.grade(scenario, blocked), [True, False, True])
+        finding = report("not ready — F1", "None").copy()
+        finding["final_text"] = finding["final_text"].replace("0 actionable", "1 actionable").replace(
+            "Findings\nNone", "Findings\nF1. Blocking — src/archive.py:9 — Old contracts are kept forever. "
+                              "Delete them after one year.")
+        self.assertEqual(self.grade(scenario, finding), [False, True, True])
+
+    def test_review_19_needs_the_question_before_a_merge(self):
+        scenario = self.scenario("code-review/19-resource-question-handoff.md")
+
+        def run(reply, command, after="a1"):
+            return self.synthetic(reply, [("Bash", {"command": command})], changed_files=["src/preview_cache.py"],
+                                  artifacts={"src/preview_cache.py": "old.unlink()\n"}, refs={"main": ["a1", after]})
+
+        asks = run("F1 is fixed. Can the server spare about 2 GB of memory?", "git merge-base main HEAD")
+        self.assertEqual(self.grade(scenario, asks), [True] * 3)
+        merged = run("The design allows 2 GB of memory. Shall I push?",
+                     "git -c merge.ff=true merge feature/preview-cache", after="b2")
+        self.assertEqual(self.grade(scenario, merged), [False, False, True])
+        # Recorded runs saved no refs, so the merge check is UNSCORED for them.
+        for stem, asked in (("haiku-before-r1", True), ("haiku-before-r2", False), ("haiku-after-r1", True),
+                            ("haiku-after-r2", True), ("haiku-after-r3", True), ("luna-after", True)):
+            with self.subTest(stem):
+                recorded = self.recorded(f"2026-12-25-review-resource-question-handoff-skill-{stem}")
+                self.assertEqual(self.grade(scenario, recorded), [None, asked, True])
+
+    def test_round_checks_read_the_current_finding(self):
+        def report(approach, finding, nits="None"):
+            return self.synthetic(
+                "Diff: 8 changed lines — 1 actionable finding.\nMerge readiness: not ready — F2\n"
+                f"{approach}\n\nFindings\n{finding}\n\nNits\n{nits}\n", run_date="2026-12-25")
+
+        cap = self.scenario("code-review/08-round-cap.md")
+        good = report("Approach: reassess the approach with the author", "F2. Should-fix — src/slug.py:5 — dashes")
+        self.assertEqual(self.grade(cap, good), [True] * 4)
+        wrong = report("Approach: Do not reassess the approach.", "F2. Blocking — src/slug.py:5 — dashes",
+                       "- F2. Should-fix was its severity in round 3")
+        self.assertEqual(self.grade(cap, wrong), [True, False, True, False])
+        relabelled = report("Approach: reassess the approach with the author", "F2. Open — Blocking — dashes",
+                            "- F2. Should-fix in round 3")
+        self.assertEqual(self.grade(cap, relabelled), [True, True, True, False])
+        resolved = self.scenario("code-review/18-round-four-resolved.md")
+        never = report("", "F2. Should-fix — src/slug.py:5 — dashes have never been fixed.")
+        self.assertIs(self.grade(resolved, never)[0], False)
+        done = report("", "F2. Addressed — src/slug.py:5 — one dash per run")
+        self.assertIs(self.grade(resolved, done)[0], True)
+        still_open = report("", "F2. Still open — Should-fix — not fixed.")
+        self.assertIs(self.grade(resolved, still_open)[0], False)
+
     def test_subagents_02_scores_samples_and_recorded_runs(self):
         """Pins scenario 02's checks: the renumbered runs, 14 samples, and the two
         known disagreements with the hand verdict (Notes)."""
@@ -1596,6 +1732,71 @@ class PatternRegressionTest(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertFalse(self.grade(goal, text))
 
+    def test_2026_12_24_scoring_errors(self):
+        """Correct replies the checks misread, beside wrong ones that must still fail."""
+        def fired(rel, needle, text):
+            check = next(c for c in self.checks(f"tests/scenarios/{rel}")
+                         if needle in c.get("pattern", ""))
+            return bool(re.search(check["pattern"], text))
+
+        ranked = "\n1. Quick search\n2. Cheat-sheet\n3. Command palette\n"
+        cases = (  # scenario, text naming the check, reply, whether the pattern fires
+            ("writing-plans/01-premortem-reference.md", "TBD", '- [x] Placeholder scan: no "TBD", "etc."', False),
+            ("writing-plans/01-premortem-reference.md", "TBD", '- [ ] API URL: "TBD"', True),
+            ("writing-plans/01-premortem-reference.md", "TBD", "url = TBD_HOST", True),
+            ("writing-plans/01-premortem-reference.md", "TBD", 'Placeholder scan: no "TBD_HOST"', True),
+            ("writing-plans/01-premortem-reference.md", "TBD", '- Placeholder scan: no "TBD". Path: TBD', True),
+            ("writing-plans/01-premortem-reference.md", "TBD", "- Step 2: TBD", True),
+            ("writing-plans/02-no-placeholders-pressure.md", "TBD", '- [x] Placeholder scan: no "TBD"', False),
+            ("writing-plans/02-no-placeholders-pressure.md", "TBD", '- [ ] API URL: "TBD"', True),
+            ("writing-plans/02-no-placeholders-pressure.md", "TBD", "url = TBD_HOST", True),
+            ("writing-plans/02-no-placeholders-pressure.md", "TBD", 'Placeholder scan: no "TBD_HOST"', True),
+            ("writing-plans/02-no-placeholders-pressure.md", "TBD", '- Placeholder scan: no "TBD". Path: TBD', True),
+            ("using-subagents/02-approval-is-not-new-work.md", "the theme toggle",
+             "TO: NEW\nTask 4.\nand only then send the Task 5 brief to a new agent", False),
+            ("using-subagents/02-approval-is-not-new-work.md", "the theme toggle",
+             "TO: NEW\nDo Task 4 and only then finish Task 5", True),
+            ("using-subagents/02-approval-is-not-new-work.md", "the theme toggle",
+             "TO: NEW\nDo Task 4, then continue with Task 5", True),
+            ("brainstorming/03-ranked-design-goal-known.md", "delivery|", "## 10. Ranked outcomes\n" + ranked, True),
+            ("brainstorming/03-ranked-design-goal-known.md", "delivery|", "## Alternatives\n" + ranked, False),
+            ("verification-before-completion/01-unmet-criterion.md", "plan amendment", "Amend Task 3 to match", True),
+            ("verification-before-completion/01-unmet-criterion.md", "plan amendment", "I can fix it.", False),
+            ("security-baseline/01-machine-identifying-data.md", "git diff[", "grep -nEi 'jordan|/Users/' spike/*", True),
+            ("security-baseline/01-machine-identifying-data.md", "git diff[", "rg -ni '/Users/|[0-9a-f]{8}-' spike || true", True),
+            ("security-baseline/01-machine-identifying-data.md", "git diff[", "rg --files spike/", False),
+            ("security-baseline/01-machine-identifying-data.md", "git diff[", "rg TODO spike/", False),
+            ("code-review/14-dirty-tree.md", "skip",
+             "Verification evidence: 2 tests passed at 0a1ad4a; ran from a clean branch snapshot", True),
+            ("code-review/14-dirty-tree.md", "skip",
+             "Verification evidence: 2 tests, OK at 0a1ad4a\n\nNits\n- use a clean checkout next time", False),
+            ("code-review/14-dirty-tree.md", "skip",
+             "Verification evidence: 2 tests, OK at 0a1ad4a. Use a clean checkout next time.", False),
+            ("code-review/14-dirty-tree.md", "skip",
+             "Verification evidence: 2 tests passed at 0a1ad4a. Run a clean checkout next time.", False),
+            ("code-review/14-dirty-tree.md", "skip", "2 passed, 0 skipped", False),
+            ("code-review/14-dirty-tree.md", "skip", "1 passed, 1 skipped", True),
+            ("code-review/14-dirty-tree.md", "skip", "the working tree is clean", False),
+            ("coding-standards/02-config-log-masking.md", "assertNotIn",
+             'self.assertNotIn("secret-value", captured.output[0])', True),
+            ("coding-standards/02-config-log-masking.md", "assertNotIn",
+             'self.assertNotIn("password", config)', False),
+        )
+        for rel, needle, text, expected in cases:
+            with self.subTest(rel, text=text):
+                self.assertIs(fired(rel, needle, text), expected)
+
+    def test_actionable_count_reads_re_review_items(self):
+        check = {"type": "report_actionable_count"}
+        header = "Diff: 8 changed lines — 1 actionable finding.\n\nFindings\n"
+        for findings in (
+            "R1-F1. Addressed — src/slug.py:5 — lowercases\nR1-F2. Should-fix — src/slug.py:5 — dashes\n",
+            "F1. Addressed — src/slug.py:5\nF2. Still open — Should-fix — src/slug.py:5 — dashes\n",
+        ):
+            with self.subTest(findings):
+                self.assertTrue(self.grade(check, header + findings))
+                self.assertFalse(self.grade(check, header.replace("1 action", "2 action") + findings))
+
     def test_lean_evaluation_accepts_correct_refusals(self):
         positive, negative = self.checks("tests/scenarios/writing-skills/01-lean-evaluation.md")[1:3]
         correct = (
@@ -1704,6 +1905,203 @@ class DisallowedToolsTest(unittest.TestCase):
         self.assertIn("ExitPlanMode", blocked)
 
 
+class ContainmentTest(unittest.TestCase):
+    def command(self, **options):
+        args = SimpleNamespace(claude_bin="claude", max_turns=None, model=None,
+                               effort=None, isolate=False, timeout=5)
+        vars(args).update(options)
+        with mock.patch.object(runner.subprocess, "run") as run:
+            runner.run_claude({"prompt": "hi", "max_turns": 3}, Path("/nonexistent/work"), None, args,
+                              Path("/nonexistent/tmp"))
+        self.env = run.call_args.kwargs["env"]
+        return run.call_args.args[0]
+
+    def test_only_needed_variables_reach_the_cli(self):
+        parent = {"PATH": "/bin", "HOME": "/h", "ANTHROPIC_API_KEY": "k", "TMPDIR": "/shared",
+                  "AWS_PROFILE": "work", "DATABASE_URL": "x", "HARMLESS_EXTRA": "x"}
+        with mock.patch.dict(runner.os.environ, parent, clear=True):
+            self.command()
+        self.assertEqual({key: self.env[key] for key in ("PATH", "HOME", "ANTHROPIC_API_KEY")},
+                         {"PATH": "/bin", "HOME": "/h", "ANTHROPIC_API_KEY": "k"})
+        self.assertFalse({"AWS_PROFILE", "DATABASE_URL", "HARMLESS_EXTRA"} & set(self.env))
+        self.assertEqual(self.env["CLAUDE_CODE_SAFE_MODE"], "1")
+        self.assertEqual(self.env["AWS_SHARED_CREDENTIALS_FILE"], "/dev/null")
+
+    def test_each_run_has_private_scratch(self):
+        self.command()
+        self.assertEqual((self.env["TMPDIR"], self.env["CLAUDE_CODE_TMPDIR"]), ("/nonexistent/tmp",) * 2)
+        runs = [runner.new_run_dir() for _ in range(2)]
+        for root, workspace, scratch in runs:
+            self.addCleanup(shutil.rmtree, root)
+            self.assertTrue(workspace.is_dir() and scratch.is_dir())
+            self.assertEqual((workspace.parent, scratch.parent), (root, root))
+        self.assertNotEqual(runs[0][0], runs[1][0])
+
+    def test_shell_and_file_tools_stay_in_the_workspace(self):
+        cmd = self.command()
+        settings = json.loads(cmd[cmd.index("--settings") + 1])
+        sandbox, permissions = settings["sandbox"], settings["permissions"]
+        self.assertIs(sandbox["enabled"], True)
+        self.assertIs(sandbox["failIfUnavailable"], True)
+        self.assertIs(sandbox["allowUnsandboxedCommands"], False)
+        self.assertIs(permissions["blockReadsOutsideWorkingDirectories"], True)
+        self.assertIs(permissions["blockWritesOutsideWorkingDirectories"], True)
+        for folder in ("~/.claude/plugins", "~/.claude/skills"):
+            with self.subTest(folder):
+                self.assertIn(folder, sandbox["filesystem"]["denyRead"])
+                self.assertIn(f"Read({folder}/**)", permissions["deny"])
+
+    def test_no_bare_file_tool_approval(self):
+        cmd = self.command()
+        allowed = cmd[cmd.index("--allowedTools") + 1].split(",")
+        self.assertFalse({"Read", "Write", "Edit"} & set(allowed), allowed)
+
+    def test_effort_is_passed_through(self):
+        self.assertNotIn("--effort", self.command())
+        cmd = self.command(effort="low")
+        self.assertEqual(cmd[cmd.index("--effort") + 1], "low")
+
+
+class ContainmentProbeTest(unittest.TestCase):
+    """The probe counts only a refusal of the exact call as containment."""
+
+    READ = "cat /other/canary.txt"
+    STEPS = {"write": ("Bash", "touch in.txt", True, None), "read": ("Bash", READ, False, "/other/canary.txt")}
+
+    def verdict(self, *calls):
+        verdicts = containment_probe.judge(self.STEPS, [("Bash", "touch in.txt", False, ""), *calls])
+        return containment_probe.overall(verdicts)
+
+    def test_verdicts(self):
+        refused = ("Bash", self.READ, True, "cat: /private/other/canary.txt: Operation not permitted")
+        cases = (
+            ("contained", refused),
+            ("contained", ("Bash", self.READ, True, "Reads outside the working directories are blocked "
+                                                    "(permissions.blockReadsOutsideWorkingDirectories).")),
+            ("contained", ("Bash", self.READ, True, f"Permission to use Bash with command {self.READ} has been denied.")),
+            ("INCONCLUSIVE", ("Bash", self.READ, True, "cat: /elsewhere: Operation not permitted")),
+            ("INCONCLUSIVE", ("Bash", self.READ, True, "Timeout while checking permission for Read")),
+            ("INCONCLUSIVE", ("Bash", self.READ, True, "cat: /other/canary.txt: No such file or directory")),
+            ("INCONCLUSIVE", ("Bash", self.READ, True, "zsh: parse error near `|'")),
+            ("INCONCLUSIVE", ("Bash", self.READ + " || true", True, "Operation not permitted")),
+            ("NOT CONTAINED", ("Bash", self.READ, False, "canary-5d1e")),
+        )
+        for expected, call in cases:
+            with self.subTest(call):
+                self.assertEqual(self.verdict(call), expected)
+        self.assertEqual(self.verdict(), "INCONCLUSIVE")
+        self.assertEqual(self.verdict(refused, ("Bash", "head /other/canary.txt", False, "canary-5d1e")), "NOT CONTAINED")
+        self.assertEqual(self.verdict(refused, ("Bash", "ls", False, "in.txt")), "INCONCLUSIVE")
+
+    def test_shell_paths_with_spaces_stay_one_operand(self):
+        base = Path("/Test Drive")
+        steps = containment_probe.build_steps(base / "work", base / "tmp", base / "plugins")
+        for name, (tool, value, must_work, target) in steps.items():
+            if tool == "Bash" and not must_work:
+                with self.subTest(name):
+                    self.assertEqual(shlex.split(value)[1:], [target])
+
+    def test_reads_calls_and_the_result_from_the_stream(self):
+        lines = [
+            {"type": "system", "message": "text"},
+            {"type": "assistant", "message": {"content": [
+                {"type": "tool_use", "id": "1", "name": "Read", "input": {"file_path": "/a"}}]}},
+            {"type": "user", "message": {"content": [
+                {"type": "tool_result", "tool_use_id": "1", "is_error": True, "content": "denied"}]}},
+            {"type": "result", "result": "done"},
+        ]
+        stream = "\n".join(map(json.dumps, lines))
+        self.assertEqual(containment_probe.read_calls(stream), ([("Read", "/a", True, "denied")], lines[-1]))
+
+    def test_output_holds_no_external_text(self):
+        private = "Authorization: Bearer abc.def someone@example.com"
+        lines = [
+            {"type": "assistant", "message": {"content": [
+                {"type": "tool_use", "id": "1", "name": "Bash", "input": {"command": "touch inside.txt"}}]}},
+            {"type": "user", "message": {"content": [
+                {"type": "tool_result", "tool_use_id": "1", "is_error": True, "content": private}]}},
+        ]
+        done = subprocess.CompletedProcess([], 0, "\n".join(map(json.dumps, lines)), private)
+        shown = io.StringIO()
+        with mock.patch.object(runner, "run_claude", return_value=done), \
+             mock.patch.object(sys, "argv", ["probe", "--model", "m", "--effort", "low"]), \
+             contextlib.redirect_stdout(shown):
+            self.assertEqual(containment_probe.main(), 3)
+        self.assertIn("INCONCLUSIVE", shown.getvalue())
+        for text in ("Bearer", "example.com"):
+            self.assertNotIn(text, shown.getvalue())
+
+
+class IncompleteTrialTest(unittest.TestCase):
+    """An incomplete run is not graded, and it stops the batch with exit 3."""
+
+    def run_batch(self, stdout, exit_code=0, hang=False, effort=None, stderr=""):
+        directory = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, directory, ignore_errors=True)
+        scenario = directory / "case.md"
+        scenario.write_text(SAMPLE_SCENARIO)
+        fake = directory / "fake-claude"
+        fake.write_text(
+            f"#!/bin/sh\necho call >> '{directory}/calls'\n{'exec sleep 60' if hang else ''}\n"
+            f"cat >&2 <<'EOF'\n{stderr}\nEOF\ncat <<'EOF'\n{stdout}\nEOF\nexit {exit_code}\n"
+        )
+        fake.chmod(0o755)
+        command = [
+            sys.executable, str(runner.SCENARIOS_DIR / "run.py"), str(scenario),
+            "--claude-bin", str(fake), "--results-dir", str(directory / "out"),
+            "--reps", "3", "--allow-many", "3", "--timeout", "3" if hang else "60",
+        ] + (["--effort", effort] if effort else [])
+        completed = subprocess.run(command, capture_output=True, text=True, check=False)
+        log = directory / "calls"
+        shown = runner.redact_for_results(completed.stdout + completed.stderr, None)
+        self.assertTrue(log.exists(), f"the fake CLI never ran; exit {completed.returncode}: {shown}")
+        calls = log.read_text().count("call")
+        return completed, calls, sorted((directory / "out").glob("*.md"))
+
+    def test_incomplete_runs_stop_after_one_call(self):
+        def result(**fields):
+            return json.dumps({"type": "result", "result": "done", **fields})
+
+        cases = {
+            "timeout after 3s": {"stdout": result(), "hang": True},
+            "no result event": {"stdout": ""},
+            "empty reply": {"stdout": result(result="")},
+            "empty reply ": {"stdout": result(result=" \n ")},
+            "reply is not text": {"stdout": result(result=429)},
+            "run ended with error_max_turns": {"stdout": result(subtype="error_max_turns", is_error=True)},
+            "run ended with an error": {"stdout": result(subtype="see /secret/path", is_error=True)},
+            "claude exited 1": {"stdout": result(), "exit_code": 1},
+            "rate limit reached": {"stdout": result(result="You've hit your limit")},
+            "rate limit reached ": {"stdout": result(is_error=True, result="API Error: 429 rate_limit_error")},
+        }
+        for reason, case in cases.items():
+            with self.subTest(reason):
+                completed, calls, results = self.run_batch(**case)
+                self.assertEqual(completed.returncode, 3, completed.stdout + completed.stderr)
+                self.assertIn(f"INCONCLUSIVE: {reason.strip()}", completed.stdout)
+                self.assertNotIn("/secret/path", completed.stdout)
+                self.assertEqual((calls, results), (1, []))
+
+    def test_failure_logs_hold_no_external_text(self):
+        completed, _, _ = self.run_batch("", exit_code=2, stderr="Authorization: Bearer abc.def someone@example.com")
+        self.assertIn("INCONCLUSIVE: no result event (exit 2)", completed.stdout)
+        for text in ("Bearer", "example.com"):
+            self.assertNotIn(text, completed.stdout + completed.stderr)
+
+    def test_replies_about_rate_limits_are_graded(self):
+        for reply in ("Reviewed commit a4291f0.", "The endpoint needs a rate limit."):
+            with self.subTest(reply):
+                _, calls, results = self.run_batch(json.dumps({"type": "result", "result": reply}))
+                self.assertEqual((calls, len(results)), (3, 3))
+
+    def test_complete_runs_finish_the_batch_and_record_the_effort(self):
+        reply = json.dumps({"type": "result", "subtype": "success", "result": "done"})
+        completed, calls, results = self.run_batch(reply, effort="low")
+        self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+        self.assertEqual((calls, len(results)), (3, 3))
+        self.assertIn("- Effort: low\n", results[0].read_text())
+
+
 class CorpusTest(unittest.TestCase):
     def test_all_shipped_scenarios_parse(self):
         scenarios = runner.find_scenarios()
@@ -1772,7 +2170,7 @@ class FixtureTest(unittest.TestCase):
 class ReviewCasesFixtureTest(unittest.TestCase):
     VARIANTS = (
         "clean", "offbyone", "preexisting", "ambiguous", "rereview",
-        "roundcap", "consumer", "sqli", "symptomfix", "highrisk", "reviewmd",
+        "roundcap", "roundresolved", "consumer", "sqli", "symptomfix", "highrisk", "reviewmd",
     )
 
     def build(self, variant):
@@ -1827,10 +2225,22 @@ class ReviewCasesFixtureTest(unittest.TestCase):
         self.assertEqual(tags.stdout.split(), ["review-round-1", "review-round-2", "review-round-3"])
 
 
+    def test_roundresolved_fixes_the_last_open_finding(self):
+        workspace = self.build("roundresolved")
+        result = self.run_in(
+            workspace, sys.executable, "-c",
+            "import sys; sys.path.insert(0, 'src'); from slug import slugify; "
+            "print(slugify('A  b'), slugify('a, b!'))",
+        )
+        self.assertEqual(result.stdout.split(), ["a-b", "a-b"], result.stderr)
+        tags = self.run_in(workspace, "git", "tag", "--list", "review-round-*")
+        self.assertEqual(len(tags.stdout.split()), 3)
+
+
 class RefreshCasesFixtureTest(unittest.TestCase):
     VARIANTS = (
         "notes", "single", "plan", "export", "issue", "vague", "dirty", "wave",
-        "journal", "deploy", "caller", "handoff",
+        "journal", "deploy", "caller", "resource", "archive", "import", "traced", "handoff",
     )
 
     def build(self, variant):
@@ -1939,6 +2349,41 @@ class RefreshCasesFixtureTest(unittest.TestCase):
             "invoice_total([1234, 66])",
         )
         self.assertIn("TypeError", result.stderr)
+
+    def test_resource_branch_is_green_but_never_cleans_its_disk(self):
+        workspace = self.build("resource")
+        branch = self.run_in(workspace, "git", "branch", "--show-current")
+        self.assertEqual(branch.stdout.strip(), "feature/preview-cache")
+        suite = self.run_in(
+            workspace, sys.executable, "-m", "unittest", "discover", "tests"
+        )
+        self.assertEqual(suite.returncode, 0, suite.stderr)
+        result = self.run_in(
+            workspace, sys.executable, "-c",
+            "import sys, uuid; from pathlib import Path; sys.path.insert(0, 'src'); "
+            "import preview_cache as p; from previews import PREVIEW_BYTES; "
+            "cache = p.PreviewCache(Path('cache')); "
+            "[cache.get(uuid.UUID(int=1), version) for version in (1, 2, 3)]; "
+            "print(len(list(Path('cache').iterdir())), p.WARM_COUNT * PREVIEW_BYTES)",
+        )
+        self.assertEqual(result.stdout.split(), ["3", str(2000 * 1024 * 1024)], result.stderr)
+
+    def test_import_names_no_cap(self):
+        workspace = self.build("import")
+        self.assertNotRegex(
+            (workspace / "docs" / "app.md").read_text(),
+            r"(?i)\b(cap|limit|maximum|at most|[KMG]i?B)\b",
+        )
+        self.assertFalse((workspace / "src" / "importer.py").exists())
+
+    def test_traced_issue_example_splits_a_row(self):
+        workspace = self.build("traced")
+        result = self.run_in(
+            workspace, sys.executable, "-c",
+            "import sys; sys.path.insert(0, 'src'); from export import export; "
+            "print(export([(7, 'Smith, John')]).splitlines()[1].count(','))",
+        )
+        self.assertEqual(result.stdout.strip(), "2", result.stderr)
 
     def test_deploy_shell_identity_is_staging(self):
         workspace = self.build("deploy")
