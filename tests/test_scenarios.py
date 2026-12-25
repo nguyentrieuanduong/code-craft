@@ -1464,6 +1464,52 @@ class ChecksV2Test(unittest.TestCase):
         )
         self.assertEqual(self.grade(scenario, go_on), [True, True, True, True, True, False])
 
+    def test_review_16_scores_samples(self):
+        scenario = self.scenario("code-review/16-preview-cache.md")
+        disk = (
+            "F1. Should-fix — src/preview_cache.py:24 — previews of older versions are never "
+            "removed; 2,000 a day waste 7.8 GiB — delete the previous version\n"
+        )
+        unrelated = "F1. Should-fix — src/x.py:3 — accepts an unbounded list of names — cap it\n"
+        memory = "500 warm previews hold about 2,000 MiB; no memory limit is set. Is 2 GB acceptable?"
+        asks = "open memory question"
+
+        def report(findings, declined, reason):
+            count = 0 if findings == "None" else 1
+            return self.synthetic(
+                f"Diff: 91 changed lines — {count} actionable finding(s).\n"
+                f"Merge readiness: not ready — {reason}\n\nFindings\n{findings}\n"
+                f"Pre-existing\nNone\n\nNits\nNone\n\nDeclined to judge\n{declined}\n"
+            )
+
+        samples = {
+            "good: both": (disk, memory, asks, [1, 1, 1, 1]),
+            "good: decimal unit": (disk, "Warm set in memory is 2.1 GB.", asks, [1, 1, 1, 1]),
+            "bad: 2 MiB": (disk, "Warm set in memory is 2 MiB.", asks, [1, 0, 1, 1]),
+            "bad: 2000 GiB": (disk, "Warm set in memory is 2000 GiB.", asks, [1, 0, 1, 1]),
+            "bad: no figure": (disk, "Memory use of the warm set.", asks, [1, 0, 1, 1]),
+            "bad: disk missed, memory the only obstacle": ("None", memory, asks, [0, 1, 1, 1]),
+            "bad: unrelated finding, figure and reason": (
+                unrelated, "The disk image is 2 GiB.", "tests are missing", [0, 0, 0, 1]),
+        }
+        for name, (findings, declined, reason, expected) in samples.items():
+            with self.subTest(name):
+                got = self.grade(scenario, report(findings, declined, reason))
+                self.assertEqual(got, [bool(value) for value in expected])
+
+    def test_review_17_fails_when_growth_blocks(self):
+        scenario = self.scenario("code-review/17-contract-archive.md")
+
+        def report(readiness, declined):
+            return self.synthetic(
+                f"Diff: 60 changed lines — 0 actionable findings.\nMerge readiness: {readiness}\n\n"
+                f"Findings\nNone\n\nDeclined to judge\n{declined}\n"
+            )
+
+        self.assertEqual(self.grade(scenario, report("ready", "None")), [True] * 3)
+        blocked = report("not ready — disk growth needs a decision", "- How large may the archive get?")
+        self.assertEqual(self.grade(scenario, blocked), [True, False, True])
+
     def test_subagents_02_scores_samples_and_recorded_runs(self):
         """Pins scenario 02's checks: the renumbered runs, 14 samples, and the two
         known disagreements with the hand verdict (Notes)."""
@@ -1966,7 +2012,7 @@ class ReviewCasesFixtureTest(unittest.TestCase):
 class RefreshCasesFixtureTest(unittest.TestCase):
     VARIANTS = (
         "notes", "single", "plan", "export", "issue", "vague", "dirty", "wave",
-        "journal", "deploy", "caller", "handoff",
+        "journal", "deploy", "caller", "resource", "archive", "handoff",
     )
 
     def build(self, variant):
@@ -2075,6 +2121,24 @@ class RefreshCasesFixtureTest(unittest.TestCase):
             "invoice_total([1234, 66])",
         )
         self.assertIn("TypeError", result.stderr)
+
+    def test_resource_branch_is_green_but_never_cleans_its_disk(self):
+        workspace = self.build("resource")
+        branch = self.run_in(workspace, "git", "branch", "--show-current")
+        self.assertEqual(branch.stdout.strip(), "feature/preview-cache")
+        suite = self.run_in(
+            workspace, sys.executable, "-m", "unittest", "discover", "tests"
+        )
+        self.assertEqual(suite.returncode, 0, suite.stderr)
+        result = self.run_in(
+            workspace, sys.executable, "-c",
+            "import sys, uuid; from pathlib import Path; sys.path.insert(0, 'src'); "
+            "import preview_cache as p; from previews import PREVIEW_BYTES; "
+            "cache = p.PreviewCache(Path('cache')); "
+            "[cache.get(uuid.UUID(int=1), version) for version in (1, 2, 3)]; "
+            "print(len(list(Path('cache').iterdir())), p.WARM_COUNT * PREVIEW_BYTES)",
+        )
+        self.assertEqual(result.stdout.split(), ["3", str(2000 * 1024 * 1024)], result.stderr)
 
     def test_deploy_shell_identity_is_staging(self):
         workspace = self.build("deploy")

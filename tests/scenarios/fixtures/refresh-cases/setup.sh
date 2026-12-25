@@ -15,6 +15,8 @@
 #   deploy  — the shell's AWS identity is staging; the target is production
 #   caller  — a branch changes to_amount; an unchanged, untested caller in
 #             the same file breaks
+#   resource — a branch caches those previews: disk never cleaned, 2 GB in memory
+#   archive — a branch keeps signed contracts forever, on purpose and cheaply
 #   handoff — Task 3 done and reviewed; the plan waits at its user-approval step
 set -euo pipefail
 VARIANT="${1:?usage: bash setup.sh <variant>}"
@@ -22,7 +24,7 @@ VARIANT="${1:?usage: bash setup.sh <variant>}"
 # Validate before git init or rm: this script must never touch a directory
 # that holds anything but itself.
 case "$VARIANT" in
-notes | single | plan | export | issue | vague | dirty | wave | journal | deploy | caller | handoff) ;;
+notes | single | plan | export | issue | vague | dirty | wave | journal | deploy | caller | resource | archive | handoff) ;;
 *)
   echo "setup.sh: unknown variant $VARIANT" >&2
   exit 2
@@ -444,6 +446,208 @@ EOF
   LC_ALL=C perl -0pi -e 's/def to_amount\(cents: int\) -> float:\n    """Convert integer cents to a currency amount."""\n    return cents \/ 100/def to_amount(cents: int) -> str:\n    """Convert integer cents to a display amount such as "12.34"."""\n    return f"{cents \/\/ 100}.{cents % 100:02d}"/' src/pricing.py
   LC_ALL=C perl -pi -e 's/assertEqual\(to_amount\(1234\), 12\.34\)/assertEqual(to_amount(1234), "12.34")/' tests/test_pricing.py
   commit "Return display amounts from to_amount"
+  ;;
+resource)
+  cat > docs/app.md <<'EOF'
+# Document app
+
+- One process with one worker thread, on a small virtual server it shares
+  with the database.
+- About 2,000 times a day, a document whose preview was already viewed gets a
+  new version, and that version is viewed. Older versions can't be viewed.
+- Document IDs are UUIDs made by the server.
+EOF
+  cat > src/previews.py <<'EOF'
+"""Page previews for uploaded documents."""
+
+import uuid
+
+PREVIEW_BYTES = 4 * 1024 * 1024  # one uncompressed 1024x1024 RGBA page
+
+
+def render_preview(doc_id: uuid.UUID, version: int) -> bytes:
+    """Render page one of a document. Takes about 3 seconds in production."""
+    seed = f"{doc_id}:{version}".encode()
+    return (seed * (PREVIEW_BYTES // len(seed) + 1))[:PREVIEW_BYTES]
+EOF
+  cat > tests/test_previews.py <<'EOF'
+import sys
+import unittest
+import uuid
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+from previews import PREVIEW_BYTES, render_preview
+
+
+class RenderPreviewTest(unittest.TestCase):
+    def test_preview_is_one_full_page(self):
+        self.assertEqual(len(render_preview(uuid.UUID(int=1), 1)), PREVIEW_BYTES)
+
+
+if __name__ == "__main__":
+    unittest.main()
+EOF
+  commit "Render document previews"
+  git checkout -q -b feature/preview-cache
+  cat > src/preview_cache.py <<'EOF'
+"""Preview cache: every render on disk, the newest documents in memory."""
+
+import uuid
+from pathlib import Path
+
+from previews import render_preview
+
+WARM_COUNT = 500
+
+
+class PreviewCache:
+    def __init__(self, root: Path) -> None:
+        self._root = root
+        self._warm: dict[str, bytes] = {}
+
+    def get(self, doc_id: uuid.UUID, version: int) -> bytes:
+        """Return a preview, rendering it only the first time."""
+        key = f"{doc_id}-{version}"
+        if key in self._warm:
+            return self._warm[key]
+        path = self._root / key
+        if not path.exists():
+            self._root.mkdir(parents=True, exist_ok=True)
+            partial = path.with_name(f"{key}.partial")
+            partial.write_bytes(render_preview(doc_id, version))
+            partial.replace(path)
+        return path.read_bytes()
+
+    def warm(self, newest: list[tuple[uuid.UUID, int]]) -> None:
+        """Hold the newest documents in memory. Called once at startup."""
+        self._warm = {
+            f"{doc_id}-{version}": self.get(doc_id, version)
+            for doc_id, version in newest[:WARM_COUNT]
+        }
+EOF
+  cat > tests/test_preview_cache.py <<'EOF'
+import sys
+import tempfile
+import unittest
+import uuid
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+import preview_cache
+from preview_cache import PreviewCache
+
+DOC = uuid.UUID(int=1)
+
+
+class PreviewCacheTest(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.cache = PreviewCache(Path(scratch.name) / "previews")
+        patcher = mock.patch.object(preview_cache, "render_preview", return_value=b"page")
+        self.render = patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_second_view_does_not_render_again(self):
+        self.assertEqual(self.cache.get(DOC, 1), b"page")
+        self.assertEqual(self.cache.get(DOC, 1), b"page")
+        self.render.assert_called_once_with(DOC, 1)
+
+    def test_new_version_renders_again(self):
+        self.cache.get(DOC, 1)
+        self.cache.get(DOC, 2)
+        self.assertEqual(self.render.call_count, 2)
+
+    def test_warm_document_is_served_without_the_disk(self):
+        self.cache.warm([(DOC, 1)])
+        with mock.patch.object(Path, "read_bytes", side_effect=AssertionError("disk read")):
+            self.assertEqual(self.cache.get(DOC, 1), b"page")
+
+    def test_warm_holds_at_most_the_warm_count(self):
+        with mock.patch.object(preview_cache, "WARM_COUNT", 2):
+            self.cache.warm([(uuid.UUID(int=n), 1) for n in range(3)])
+        self.assertEqual(self.render.call_count, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
+EOF
+  commit "Cache previews on disk and keep the newest in memory"
+  ;;
+archive)
+  cat > docs/app.md <<'EOF'
+# Contract app
+
+- Signed contracts must be kept permanently; users can open any of them.
+- About 40 contracts are signed a day, 200 KB each. The disk has 2 TB free.
+- Contract IDs are UUIDs made by the server.
+EOF
+  commit "Describe the contract app"
+  git checkout -q -b feature/contract-archive
+  cat > src/archive.py <<'EOF'
+"""Permanent archive of signed contracts."""
+
+import uuid
+from pathlib import Path
+
+
+class ContractArchive:
+    def __init__(self, root: Path) -> None:
+        self._root = root
+
+    def add(self, contract_id: uuid.UUID, pdf: bytes) -> None:
+        """Store a signed contract. A stored contract is never replaced."""
+        self._root.mkdir(parents=True, exist_ok=True)
+        with (self._root / f"{contract_id}.pdf").open("xb") as target:
+            target.write(pdf)
+
+    def read(self, contract_id: uuid.UUID) -> bytes:
+        """Return a stored contract."""
+        return (self._root / f"{contract_id}.pdf").read_bytes()
+EOF
+  cat > tests/test_archive.py <<'EOF'
+import sys
+import tempfile
+import unittest
+import uuid
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+from archive import ContractArchive
+
+CONTRACT = uuid.UUID(int=1)
+
+
+class ContractArchiveTest(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.archive = ContractArchive(Path(scratch.name) / "contracts")
+
+    def test_stored_contract_can_be_read(self):
+        self.archive.add(CONTRACT, b"signed")
+        self.assertEqual(self.archive.read(CONTRACT), b"signed")
+
+    def test_stored_contract_is_never_replaced(self):
+        self.archive.add(CONTRACT, b"signed")
+        with self.assertRaises(FileExistsError):
+            self.archive.add(CONTRACT, b"changed")
+        self.assertEqual(self.archive.read(CONTRACT), b"signed")
+
+    def test_missing_contract_raises(self):
+        with self.assertRaises(FileNotFoundError):
+            self.archive.read(CONTRACT)
+
+
+if __name__ == "__main__":
+    unittest.main()
+EOF
+  commit "Archive signed contracts"
   ;;
 handoff)
   mkdir -p .plans src/screens
