@@ -17,7 +17,18 @@ SUBAGENTS = ROOT / "skills" / "using-subagents" / "SKILL.md"
 EXECUTING = ROOT / "skills" / "executing-plans" / "SKILL.md"
 REVIEW = ROOT / "skills" / "code-review" / "SKILL.md"
 NUMBER_WORDS = {9: "nine", 10: "ten", 11: "eleven", 12: "twelve"}
+DEBUGGING = ROOT / "skills" / "systematic-debugging" / "SKILL.md"
 REFRESH_HINT = "local code-craft rule; merge it back after a reference refresh"
+
+
+class UntiedReportRuleTest(unittest.TestCase):
+    def test_fitting_the_symptom_does_not_tie_a_defect(self):
+        self.assertIn(
+            "A defect that only fits the symptom is not tied: change no code, leave the"
+            " report open, and ask for the missing details.",
+            " ".join(DEBUGGING.read_text().split()),
+            REFRESH_HINT,
+        )
 
 
 class WorkingFilesRuleTest(unittest.TestCase):
