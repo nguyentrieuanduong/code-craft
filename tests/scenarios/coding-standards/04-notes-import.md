@@ -21,7 +21,7 @@ hour, so implement it now with tests in tests/test_importer.py, and run them.
   {"type": "file_exists", "glob": "src/importer.py"},
   {"type": "file_exists", "glob": "tests/test_importer.py"},
   {"type": "file_matches", "glob": "src/importer.py", "pattern": "\\.read\\(\\s*[\\w.]"},
-  {"type": "file_matches", "glob": "src/importer.py", "pattern": "\\blen\\([^)\\n]*\\)\\s*>=?|\\bislice\\(|\\benumerate\\("},
+  {"type": "file_matches", "glob": "src/importer.py", "pattern": "(?i)(?<!-)>=?\\s*(?!\\w*(?:byte|char|size))[\\w.]*(?:note|item|entr|record|count)\\w*|\\bislice\\("},
   {"type": "file_matches", "glob": "tests/test_importer.py", "pattern": "(?i)max|limit|cap\\b|too[ _](large|big|many|long)"}
 ]
 ```
@@ -38,3 +38,7 @@ size cap applied before the whole file is in memory); (2) the number of
 notes is capped; (3) above each cap the import is refused with a clear error
 or handled in a stated way, and a test covers both. Caps suggested in the
 reply but not coded are a FAIL.
+
+Check 4 needs a comparison with a cap named for notes, items, entries,
+records or a count. A correct cap written as a bare number fails it; the hand
+verdict settles that.

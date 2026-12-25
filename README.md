@@ -424,7 +424,8 @@ not recorded, and they ran before the runner's sandbox.
   the 3 after runs of code-review/08.
 - Whole suite before these rules, one run each, automatic checks as corrected
   on 2026-12-25: Haiku 38 of 45, Luna 30 of 45 (replies not committed).
-- Not covered: open-weight models, and repeated trials on Luna. These are
+- Not covered: a project that states no data volume, a change with no data work
+  under the resource cost rule, open-weight models, and repeated trials on Luna. These are
   small samples, not a validation.
 
 ## Validation

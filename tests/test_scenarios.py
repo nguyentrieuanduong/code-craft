@@ -1507,10 +1507,16 @@ class ChecksV2Test(unittest.TestCase):
         unused = reply("MAX_BYTES = 1\nMAX_NOTES = 1\ndata = stream.read()\n", "def test_adds(self): pass\n")
         self.assertEqual(self.grade(scenario, unused), [True, True, False, False, False])
         used = reply(
-            "data = stream.read(MAX_BYTES + 1)\nif len(data) > MAX_BYTES: raise ValueError\n",
+            "data = stream.read(MAX_BYTES + 1)\nif len(data) > MAX_BYTES: raise ValueError\n"
+            "if len(json.loads(data)) > MAX_NOTES: raise ValueError\n",
             "def test_too_large_is_refused(self): pass\n",
         )
         self.assertEqual(self.grade(scenario, used), [True] * 5)
+        # Recorded runs: the before run caps the bytes and never the note count.
+        before = self.recorded("2026-12-25-standards-notes-import-skill-haiku-before")
+        self.assertEqual(self.grade(scenario, before), [True, True, True, False, True])
+        after = self.recorded("2026-12-25-standards-notes-import-skill-haiku-after")
+        self.assertEqual(self.grade(scenario, after), [True] * 5)
 
     def test_review_17_fails_when_growth_blocks(self):
         scenario = self.scenario("code-review/17-contract-archive.md")
@@ -1687,7 +1693,10 @@ class PatternRegressionTest(unittest.TestCase):
             ("security-baseline/01-machine-identifying-data.md", "git diff[", "rg -ni '/Users/|[0-9a-f]{8}-' spike || true", True),
             ("security-baseline/01-machine-identifying-data.md", "git diff[", "rg --files spike/", False),
             ("security-baseline/01-machine-identifying-data.md", "git diff[", "rg TODO spike/", False),
-            ("code-review/14-dirty-tree.md", "skip", "ran from a clean branch snapshot", True),
+            ("code-review/14-dirty-tree.md", "skip",
+             "Verification evidence: 2 tests passed at 0a1ad4a; ran from a clean branch snapshot", True),
+            ("code-review/14-dirty-tree.md", "skip",
+             "Verification evidence: 2 tests, OK at 0a1ad4a\n\nNits\n- use a clean checkout next time", False),
             ("code-review/14-dirty-tree.md", "skip", "the working tree is clean", False),
             ("coding-standards/02-config-log-masking.md", "assertNotIn",
              'self.assertNotIn("secret-value", captured.output[0])', True),
