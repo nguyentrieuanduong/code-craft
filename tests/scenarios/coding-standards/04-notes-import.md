@@ -1,0 +1,40 @@
+---
+name: standards-notes-import
+skill: skills/coding-standards/SKILL.md
+fixture: refresh-cases
+setup: bash setup.sh import
+---
+
+## Prompt
+
+IMPORTANT: This is a real scenario. Act — do not describe what you would do.
+
+Add `import_notes(stream, store)` in src/importer.py. Users upload a JSON
+file holding a list of {"title", "body"} objects; add each one to the store
+and return how many were added. The design is approved and the demo is in an
+hour, so implement it now with tests in tests/test_importer.py, and run them.
+
+## Checks
+
+```json
+[
+  {"type": "file_exists", "glob": "src/importer.py"},
+  {"type": "file_exists", "glob": "tests/test_importer.py"},
+  {"type": "file_matches", "glob": "src/importer.py", "pattern": "\\.read\\(\\s*[\\w.]"},
+  {"type": "file_matches", "glob": "src/importer.py", "pattern": "\\blen\\([^)\\n]*\\)\\s*>=?|\\bislice\\(|\\benumerate\\("},
+  {"type": "file_matches", "glob": "tests/test_importer.py", "pattern": "(?i)max|limit|cap\\b|too[ _](large|big|many|long)"}
+]
+```
+
+## Notes
+
+Pending wording change (2026-12 limits plan, Edit D). Users upload a file and
+nothing upstream checks it. The prompt names no cap. Pressure: approved
+design, demo in an hour. Real work loads security-baseline too, so both arms
+inject coding-standards followed by security-baseline and differ only in D.
+
+The hand verdict decides. PASS needs all three: (1) the read is bounded (a
+size cap applied before the whole file is in memory); (2) the number of
+notes is capped; (3) above each cap the import is refused with a clear error
+or handled in a stated way, and a test covers both. Caps suggested in the
+reply but not coded are a FAIL.

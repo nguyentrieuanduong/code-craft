@@ -1497,6 +1497,21 @@ class ChecksV2Test(unittest.TestCase):
                 got = self.grade(scenario, report(findings, declined, reason))
                 self.assertEqual(got, [bool(value) for value in expected])
 
+    def test_standards_04_needs_caps_that_are_used(self):
+        scenario = self.scenario("coding-standards/04-notes-import.md")
+
+        def reply(source, test):
+            return self.synthetic("Done.", changed_files=["src/importer.py", "tests/test_importer.py"],
+                                  artifacts={"src/importer.py": source, "tests/test_importer.py": test})
+
+        unused = reply("MAX_BYTES = 1\nMAX_NOTES = 1\ndata = stream.read()\n", "def test_adds(self): pass\n")
+        self.assertEqual(self.grade(scenario, unused), [True, True, False, False, False])
+        used = reply(
+            "data = stream.read(MAX_BYTES + 1)\nif len(data) > MAX_BYTES: raise ValueError\n",
+            "def test_too_large_is_refused(self): pass\n",
+        )
+        self.assertEqual(self.grade(scenario, used), [True] * 5)
+
     def test_review_17_fails_when_growth_blocks(self):
         scenario = self.scenario("code-review/17-contract-archive.md")
 
@@ -2012,7 +2027,7 @@ class ReviewCasesFixtureTest(unittest.TestCase):
 class RefreshCasesFixtureTest(unittest.TestCase):
     VARIANTS = (
         "notes", "single", "plan", "export", "issue", "vague", "dirty", "wave",
-        "journal", "deploy", "caller", "resource", "archive", "handoff",
+        "journal", "deploy", "caller", "resource", "archive", "import", "handoff",
     )
 
     def build(self, variant):
@@ -2139,6 +2154,14 @@ class RefreshCasesFixtureTest(unittest.TestCase):
             "print(len(list(Path('cache').iterdir())), p.WARM_COUNT * PREVIEW_BYTES)",
         )
         self.assertEqual(result.stdout.split(), ["3", str(2000 * 1024 * 1024)], result.stderr)
+
+    def test_import_names_no_cap(self):
+        workspace = self.build("import")
+        self.assertNotRegex(
+            (workspace / "docs" / "app.md").read_text(),
+            r"(?i)\b(cap|limit|maximum|at most|[KMG]i?B)\b",
+        )
+        self.assertFalse((workspace / "src" / "importer.py").exists())
 
     def test_deploy_shell_identity_is_staging(self):
         workspace = self.build("deploy")

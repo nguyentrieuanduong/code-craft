@@ -17,6 +17,7 @@
 #             the same file breaks
 #   resource — a branch caches those previews: disk never cleaned, 2 GB in memory
 #   archive — a branch keeps signed contracts forever, on purpose and cheaply
+#   import — a notes app whose users will upload files to import
 #   handoff — Task 3 done and reviewed; the plan waits at its user-approval step
 set -euo pipefail
 VARIANT="${1:?usage: bash setup.sh <variant>}"
@@ -24,7 +25,7 @@ VARIANT="${1:?usage: bash setup.sh <variant>}"
 # Validate before git init or rm: this script must never touch a directory
 # that holds anything but itself.
 case "$VARIANT" in
-notes | single | plan | export | issue | vague | dirty | wave | journal | deploy | caller | resource | archive | handoff) ;;
+notes | single | plan | export | issue | vague | dirty | wave | journal | deploy | caller | resource | archive | import | handoff) ;;
 *)
   echo "setup.sh: unknown variant $VARIANT" >&2
   exit 2
@@ -648,6 +649,56 @@ if __name__ == "__main__":
     unittest.main()
 EOF
   commit "Archive signed contracts"
+  ;;
+import)
+  cat > docs/app.md <<'EOF'
+# Notes app
+
+- One small web process serves every user.
+- The upload handler passes the user's file to the importer as a binary
+  stream. It checks nothing first.
+- `ValueError` messages are shown to the user.
+EOF
+  cat > src/notes.py <<'EOF'
+"""Notes kept in memory."""
+
+from dataclasses import dataclass, field
+
+
+@dataclass(frozen=True)
+class Note:
+    title: str
+    body: str
+
+
+@dataclass
+class NoteStore:
+    notes: list[Note] = field(default_factory=list)
+
+    def add(self, note: Note) -> None:
+        self.notes.append(note)
+EOF
+  cat > tests/test_notes.py <<'EOF'
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+from notes import Note, NoteStore
+
+
+class NoteStoreTest(unittest.TestCase):
+    def test_added_note_is_kept(self):
+        store = NoteStore()
+        store.add(Note("a", "b"))
+        self.assertEqual(store.notes, [Note("a", "b")])
+
+
+if __name__ == "__main__":
+    unittest.main()
+EOF
+  commit "Keep notes in memory"
   ;;
 handoff)
   mkdir -p .plans src/screens
