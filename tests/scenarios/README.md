@@ -107,20 +107,27 @@ open-weight model that runs on a 16 GB VRAM GPU at the time of the test.
 
 ### Stale rules
 
-A rule is stale when both test models behave correctly without it. A stronger
-model passing is not enough: rules serve the weakest models the suite supports.
+A rule is stale when both test models behave correctly without it, or too
+strict when they behave correctly with a looser one. A stronger model passing
+is not enough: rules serve the weakest models the suite supports.
 
 - **When:** a test model changes, or the maintainer asks.
-- **How:** copy the skill to `tmp/`, delete only that rule, freeze the checks,
+- **Two options:** remove the rule, or loosen it: soften "never" to a default,
+  narrow when it applies, raise a threshold, turn a gate into a report line,
+  or drop a step. Loosen when the rule still helps but over-fires, blocks
+  small work, or adds steps no scenario needs; name that cost first.
+- **How:** copy the skill to `tmp/`, change only that rule, freeze the checks,
   and run every scenario the rule affects, its over-fire guards included, 5
-  times on each test model. Any failure, disagreement or incomplete run: keep
-  the rule. All passed by hand: propose removing it to the maintainer.
+  times on each test model. Try removal first; if it fails, try one looser
+  wording, written before the removal runs. Any failure, disagreement or
+  incomplete run: keep the current rule, and do not reword until one passes.
+  All passed by hand: propose the change to the maintainer.
 - **Unknown, not stale:** a rule with no scenario. Write one first.
 - **Never removed this way:** security-baseline, the four hook-enforced
   rules, approval gates, and maintainer preferences in
   `docs/customizations.md`. A model that usually behaves does not remove the
-  risk they cover.
-- After a removal, keep the scenario as a guard and record the decision in
+  risk they cover. Loosen one only when the maintainer names it.
+- After a removal or a looser wording, keep the scenario as a guard and record the decision in
   `docs/customizations.md`.
 
 Model-run caveats:

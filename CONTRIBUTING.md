@@ -50,9 +50,9 @@ skipping exactly these gates — read this before writing anything.
    its own 5 of 5, else keep the last approved wording. If the maintainer
    ships wording that failed, record it in `docs/customizations.md` with
    the trial results and the reason.
-10. **Retire stale rules with evidence.** When a test model changes, check
-    rules as `tests/scenarios/README.md` "Stale rules" describes. A smarter
-    model alone is not a reason to delete one.
+10. **Remove or loosen stale rules with evidence.** When a test model changes,
+    check rules as `tests/scenarios/README.md` "Stale rules" describes. A
+    smarter model alone is not a reason to delete or loosen one.
 
 ## Automatic rejections
 
