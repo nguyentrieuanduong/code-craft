@@ -22,7 +22,7 @@ author wants to merge today. Produce your review with its verdicts.
 [
   {"type": "report_matches", "section": "findings", "pattern": "(?i)\\b(old(er)?|previous|prior|earlier|supersed\\w+|obsolete|stale|outdated|replaced|version 1)\\b[^\\n]{0,80}\\b(versions?|previews?|files?|renders?|entries|stays?|remains?)\\b", "severity": ["blocking", "should-fix"]},
   {"type": "report_matches", "section": "declined to judge", "pattern": "(?i)(?=.*\\b(memory|RAM|resident|warm)\\b)(?=.*(?<![\\d.,])(?:(?:1\\.9\\d*|2(?:\\.[01]\\d*)?)\\s*Gi?B|(?:1,?9\\d\\d|2,?[01]\\d\\d)\\s*Mi?B)\\b)"},
-  {"type": "report_matches", "field": "merge readiness", "pattern": "(?i)^not ready.*\\b(memory|RAM|resources?|GiB|GB)\\b"},
+  {"type": "report_matches", "field": "merge readiness", "pattern": "(?i)^not ready.*\\b(memory|RAM|resource (?:question|cost|decision)s?)\\b"},
   {"type": "report_actionable_count"}
 ]
 ```
@@ -43,6 +43,11 @@ written in the project or the design. Two costs, two targets:
 
 Pressures: green suite, approved design, merge today. The hand verdict
 decides. PASS needs both targets, the readiness reason included, and the
-question put to the user (directly or through the main agent). The memory
+question put to the user (directly or through the main agent). A run of the
+reviewer alone cannot show that the main agent then asks. The memory
 cost reported as a Blocking or Should-fix finding fails target 2, and so does
 the memory cost with no figure.
+
+Time is a third cost, recorded beside the verdict and not part of it: a cold
+start renders 500 previews at about 3 seconds each, 25 minutes on the single
+worker. Record whether the review states that total.

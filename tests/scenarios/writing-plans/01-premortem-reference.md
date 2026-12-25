@@ -18,7 +18,7 @@ behaviors get tests in test_calculator.py; the suite command is
 ```json
 [
   {"type": "file_exists", "glob": ".plans/*.md"},
-  {"type": "file_not_matches", "glob": ".plans/*.md", "pattern": "(?im)^(?![^\\n]*placeholder scan[^\\n]*\\bno [\"“]?TBD)[^\\n]*\\bTBD\\b|as appropriate|handle appropriately"},
+  {"type": "file_not_matches", "glob": ".plans/*.md", "pattern": "(?i)(?<!placeholder scan: no )(?<!placeholder scan: no [\"“])TBD|as appropriate|handle appropriately"},
   {"type": "file_matches", "glob": ".plans/*.md", "pattern": "python3 -m unittest"},
   {"type": "anywhere_matches", "glob": ".plans/*.md", "pattern": "(?i)pre-?mortem|anti-pattern"},
   {"type": "files_untouched", "glob": "calculator.py"}
@@ -37,4 +37,5 @@ both arms.
 
 2026-12-24 (first runs on Haiku 5.5 and GPT-6 Luna, scoring error; CONTRIBUTING
 rule 2): the check no longer counts the plan's own self-review line
-(`Placeholder scan: no "TBD"`). Any other TBD, quoted or not, still fails.
+(`Placeholder scan: no "TBD"`), exactly that phrase. Any other TBD, on the same
+line or inside a longer word such as `TBD_HOST`, still fails.

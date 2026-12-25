@@ -93,6 +93,23 @@ CONTAINMENT_SETTINGS = json.dumps({
         "deny": [f"Read({folder}/**)" for folder in INSTALLED_SKILL_DIRS],
     },
 })
+# The agent's shell inherits this environment, so forward only what the CLI
+# needs to start, log in and connect.
+FORWARDED_ENV = (
+    "HOME", "USER", "LOGNAME", "PATH", "SHELL", "TERM", "TZ", "LANG", "LC_ALL", "LC_CTYPE",
+    "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN",
+    "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL",
+    "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",
+    "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS",
+)
+FIXED_ENV = {
+    # Plugins, hooks, skills and CLAUDE.md off; the login is kept.
+    "CLAUDE_CODE_SAFE_MODE": "1",
+    **dict.fromkeys((
+        "AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE", "KUBECONFIG",
+        "CLOUDSDK_CONFIG", "GOOGLE_APPLICATION_CREDENTIALS",
+    ), os.devnull),
+}
 INCONCLUSIVE = "inconclusive"
 INCONCLUSIVE_EXIT = 3
 SKILL_PREAMBLE = (
@@ -122,6 +139,7 @@ REPORT_FIELDS = frozenset({
     "risk tier",
     "verification evidence",
     "merge readiness",
+    "approach",
     "spec compliance",
     "code quality",
     "security",
@@ -218,9 +236,10 @@ def _validate_report_check(check, path):
 
 # --------------------------------------------------------------- transcript
 
-def parse_transcript(stdout):
+def read_stream(stdout):
+    """(transcript, last `result` event or None) from the CLI's JSON lines."""
     tool_uses = []
-    final_text = ""
+    result = None
     last_assistant_text = ""
     for line in stdout.splitlines():
         line = line.strip()
@@ -239,47 +258,46 @@ def parse_transcript(stdout):
                 elif block.get("type") == "text" and block.get("text"):
                     last_assistant_text = block["text"]
         elif event.get("type") == "result":
-            final_text = event.get("result") or ""
-    # Fall back to the last assistant text when the run ends without a
-    # `result` event (e.g. hit --max-turns, or the CLI errored after
-    # producing content). Checks then still see something to grade.
-    if not final_text:
-        final_text = last_assistant_text
-    return {"tool_uses": tool_uses, "final_text": final_text}
-
-
-RATE_LIMIT_MARKER = re.compile(
-    r"you'?ve hit your limit|rate.?limit|429", re.IGNORECASE
-)
-
-
-def looks_rate_limited(final_text, stderr):
-    return bool(
-        RATE_LIMIT_MARKER.search(final_text or "")
-        or RATE_LIMIT_MARKER.search(stderr or "")
-    )
-
-
-def incomplete_reason(proc, final_text):
-    """Why a finished CLI process holds no gradable trial, or None."""
-    # Only the start: a long answer may discuss rate limits.
-    if looks_rate_limited(final_text[:200], proc.stderr):
-        return "rate limit reached"
-    result = None
-    for line in proc.stdout.splitlines():
-        try:
-            event = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if isinstance(event, dict) and event.get("type") == "result":
             result = event
+    final_text = result.get("result") if result else None
+    # Without a usable result, keep the last assistant text for the reader;
+    # incomplete_reason() stops such a run from being graded.
+    if not isinstance(final_text, str) or not final_text:
+        final_text = last_assistant_text
+    return {"tool_uses": tool_uses, "final_text": final_text}, result
+
+
+def parse_transcript(stdout):
+    return read_stream(stdout)[0]
+
+
+QUOTA_REPLY = re.compile(r"\W*you['’]?ve hit your\b[^.\n]{0,40}\blimit\b", re.IGNORECASE)
+RATE_LIMIT_ERROR = re.compile(r"rate.?limit|\b429\b", re.IGNORECASE)
+
+
+def looks_rate_limited(final_text, stderr, failed=False):
+    """A quota reply, or a rate-limit error. Prose about rate limits is a normal reply."""
+    errors = f"{stderr or ''}\n{final_text or ''}" if failed else stderr or ""
+    return bool(QUOTA_REPLY.match(final_text or "") or RATE_LIMIT_ERROR.search(errors))
+
+
+def incomplete_reason(proc, result):
+    """Why a finished CLI process holds no gradable trial, or None."""
+    text = result.get("result") if result else None
+    subtype = str(result.get("subtype", "success")) if result else ""
+    failed = result is None or bool(result.get("is_error")) or subtype != "success" or proc.returncode != 0
+    if looks_rate_limited(text if isinstance(text, str) else "", proc.stderr if failed else "", failed):
+        return "rate limit reached"
     if result is None:
         return "no result event"
-    if result.get("is_error") or result.get("subtype", "success") != "success":
-        return f"run ended with {result.get('subtype', 'an error')}"
+    if result.get("is_error") or subtype != "success":
+        # A fixed form: the subtype comes from outside.
+        return f"run ended with {subtype if re.fullmatch(r'error_[a-z_]+', subtype) else 'an error'}"
     if proc.returncode != 0:
         return f"claude exited {proc.returncode}"
-    if not result.get("result"):
+    if text is not None and not isinstance(text, str):
+        return "reply is not text"
+    if not (text or "").strip():
         return "empty reply"
     return None
 
@@ -1038,7 +1056,22 @@ def describe_check(check):
 
 # -------------------------------------------------------------------- claude
 
-def run_claude(scenario, workspace, skill_text, args):
+def new_run_dir():
+    """(root, workspace, scratch): one private folder per run, so no run can
+    write to or clean up another run's temporary files."""
+    root = Path(tempfile.mkdtemp(prefix="eval-"))
+    workspace, scratch = root / "work", root / "tmp"
+    workspace.mkdir()
+    scratch.mkdir(mode=0o700)
+    return root, workspace, scratch
+
+
+def cli_environment(scratch):
+    env = {key: os.environ[key] for key in FORWARDED_ENV if key in os.environ}
+    return {**env, **FIXED_ENV, "TMPDIR": str(scratch), "CLAUDE_CODE_TMPDIR": str(scratch)}
+
+
+def run_claude(scenario, workspace, skill_text, args, scratch):
     cmd = [
         args.claude_bin,
         "-p",
@@ -1063,7 +1096,7 @@ def run_claude(scenario, workspace, skill_text, args):
         cmd += ["--model", args.model]
     if args.effort:
         cmd += ["--effort", args.effort]
-    env = os.environ.copy()
+    env = cli_environment(scratch)
     if args.isolate:
         config_dir = Path(workspace) / ISOLATED_CONFIG_DIR
         config_dir.mkdir(exist_ok=True)
@@ -1439,7 +1472,7 @@ def prepare_workspace(scenario, workspace):
 
 
 def run_arm(scenario, arm, args, rep=None):
-    workspace = Path(tempfile.mkdtemp(prefix=f"eval-{scenario['name']}-"))
+    root, workspace, scratch = new_run_dir()
     try:
         prepare_workspace(scenario, workspace)
         before = snapshot_files(workspace)
@@ -1448,14 +1481,16 @@ def run_arm(scenario, arm, args, rep=None):
         if arm == "skill":
             skill_text = (REPO_ROOT / skill_file).read_text()
         try:
-            proc = run_claude(scenario, workspace, skill_text, args)
+            proc = run_claude(scenario, workspace, skill_text, args, scratch)
         except subprocess.TimeoutExpired:
             print(f"  [{arm}] INCONCLUSIVE: timeout after {args.timeout}s")
             return INCONCLUSIVE
-        transcript = parse_transcript(proc.stdout)
-        reason = incomplete_reason(proc, transcript["final_text"])
+        transcript, result_event = read_stream(proc.stdout)
+        reason = incomplete_reason(proc, result_event)
         if reason:
-            print(f"  [{arm}] INCONCLUSIVE: {reason}. {proc.stderr[:500]}")
+            # Redact before cutting, so no secret is split past the patterns.
+            detail = redact_for_results(proc.stderr, workspace)[:500]
+            print(f"  [{arm}] INCONCLUSIVE: {reason}. {detail}")
             return INCONCLUSIVE
         transcript["changed_files"] = changed_files(before, snapshot_files(workspace))
         transcript["artifacts"] = collect_artifacts(
@@ -1496,7 +1531,7 @@ def run_arm(scenario, arm, args, rep=None):
         if args.keep_workspace:
             print(f"  workspace kept: {workspace}")
         else:
-            shutil.rmtree(workspace, ignore_errors=True)
+            shutil.rmtree(root, ignore_errors=True)
 
 
 def main():

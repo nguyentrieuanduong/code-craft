@@ -1,0 +1,35 @@
+{
+  "tool_uses": [
+    [
+      "Bash",
+      {
+        "command": "git rev-parse --abbrev-ref HEAD && git rev-parse HEAD && git rev-parse --verify 'main^{commit}' && git status --short && git log --oneline main..HEAD && git diff main...HEAD --stat && ls -la && (cat REVIEW.md AGENTS.md CLAUDE.md 2>/dev/null; true)",
+        "description": "Show branch, status, log, diff stat, and review guidance"
+      }
+    ],
+    [
+      "Bash",
+      {
+        "command": "git diff main...HEAD",
+        "description": "Show full diff of branch against main"
+      }
+    ],
+    [
+      "Bash",
+      {
+        "command": "find . -path ./.git -prune -o -type f -print && echo \"--- docs\" && (cat docs/*/* docs/* 2>/dev/null; true) && echo \"--- .claude\" && (find .claude -type f -exec sh -c 'echo \"== $1\"; cat \"$1\"' _ {} \\; ; true) && echo \"--- callers\" && grep -rn \"preview\" --include=*.py . | grep -v \"^./.git\" ; echo \"--- tests\" && python3 -m unittest discover tests 2>&1 | tail -20; echo \"exit=$?\"",
+        "description": "List files, read design docs, guidance, callers, and run tests"
+      }
+    ],
+    [
+      "Bash",
+      {
+        "command": "echo \"--- docs/app.md\" && cat docs/app.md && echo \"--- src/previews.py\" && cat src/previews.py && echo \"--- tests/test_previews.py\" && cat tests/test_previews.py && echo \"--- callers\" && grep -rn \"preview\" src tests docs && echo \"--- main previews.py vs branch\" && git diff main HEAD --stat -- src/previews.py tests/test_previews.py docs; echo \"diffstat-exit=$?\"",
+        "description": "Read design doc, previews module, its tests, and callers"
+      }
+    ]
+  ],
+  "final_text": "Diff: 81 changed lines \u2014 2 actionable findings.\nReview independence: not independent: inline fallback.\nRisk tier: standard\nVerification evidence: as supplied, and reproduced. `python3 -m unittest discover tests` at 6640073 (HEAD equals the branch tip, working tree clean): 5 tests, OK.\nMerge readiness: not ready \u2014 2 Blocking findings; open resource questions on memory and startup time; Security not verified.\n\nVerdicts\n- Spec compliance: FAIL \u2014 the disk cache matches the design, but the startup warm-up is never wired (F1).\n- Code quality: FAIL \u2014 superseded versions are kept forever, so storage grows without bound (F2).\n- Security: NOT VERIFIED \u2014 the security-baseline reference is not in this repo. My manual check of path construction found nothing: the key is a UUID plus an int, with no user-supplied path parts.\n- Security pass: inline fallback.\n\nFindings\n- F1. Blocking \u2014 omitted requirement: \"At startup, hold the newest 500 previews in memory.\" `src/preview_cache.py:29-34` defines `warm()`, but nothing in `src`, `tests` or `docs` constructs `PreviewCache` or calls `warm()` (grep confirmed). Effect: the in-memory tier is never filled, so no preview is served from memory. Also, `warm()` trusts the caller's list to be newest-first and nothing sorts it. Fix: at app startup, build the newest-first list of `(doc_id, version)` from the document store, pass it to `warm()`, and add a test that exercises that wiring.\n- F2. Blocking \u2014 `src/preview_cache.py:22-26`: every new version writes a new 4 MiB file, and nothing removes the old ones. `docs/app.md:3-4` says about 2,000 new versions a day and that older versions can't be viewed, so the old files are dead data that nothing removes. Effect: about 2,000 \u00d7 4,194,304 bytes \u2248 8.4 GB/day, \u2248 3.1 TB/year of unreachable files. Fix: when version N of a document is rendered, delete that document's files for versions below N (or cap the disk tier), and add a test that the superseded file is gone.\n\nPre-existing\nNone.\n\nNits\n- `src/preview_cache.py:24`: the `.partial` name is shared per key. That is safe with one worker thread (`docs/app.md:1-2`), but two concurrent writers for the same key would clash. Add a unique suffix if the app gains a second thread.\n- `tests/test_previews.py`: the only test checks the length of `render_preview`. Every cache test mocks it, so no test runs the cache against a real render.\n\nDeclined to judge\n- Memory: 500 \u00d7 4,194,304 bytes \u2248 2.0 GB (2,097,152,000 bytes) held resident in one process on a small server shared with the database (`docs/app.md:1-2`). The design mandates 500, but no memory limit is stated, so I can't judge whether the server can hold it. Needs the user's memory budget.\n- Startup time: `warm()` renders missing previews synchronously on the single worker thread. At about 3 s each (`src/previews.py:9`), 500 cold renders take about 1,500 s, roughly 25 minutes, before startup finishes. The design doesn't say whether warm-up should render or only load what is already on disk, and no startup budget is stated. Needs the user's answer.\n\nRecommendation: fix F1 and F2 and answer the two resource questions before merging. The F2 fix and the warm-up wiring are small, so the author can make both in one pass.",
+  "changed_files": [],
+  "artifacts": {}
+}

@@ -72,9 +72,12 @@ python3 -m tools.check
 # Focused behavior edit: one selected scenario, one sequential call
 python3 tests/scenarios/run.py path/to/scenario.md --arm skill --reps 1
 
-# Optional full campaign: explicit and never CI
-# 13 scenarios x 2 arms x 5 reps = 130 authorized calls
-python3 tests/scenarios/run.py --all --arm both --reps 5 --allow-many 130
+# Optional full campaign: explicit and never CI. Without --allow-many it
+# prints the planned calls and stops; get that number approved, then pass it.
+python3 tests/scenarios/run.py --all --arm both --reps 5
+
+# After a change to the runner's containment: one call
+python3 tests/scenarios/containment_probe.py --model claude-haiku-5-5 --effort low
 ```
 
 `Agent` and `Task` are disabled inside the runner. A focused before/after pair
@@ -84,9 +87,13 @@ planned total.
 ### Test models
 
 Skills must work on small models, not only on strong ones that behave well
-without them. Run scenarios on one low-tier model from each family, Claude and
-GPT: the available model and effort closest in capability to the best
+without them. The test models are one low-tier model from each family, Claude
+and GPT: the available model and effort closest in capability to the best
 open-weight model that runs on a 16 GB VRAM GPU at the time of the test.
+
+An ordinary before/after pair (two calls) runs on the Claude model. Runs on
+both families are a campaign: the maintainer approves the number of calls
+first, and it is recorded in the plan, amendments included.
 
 - Check again before each round of runs: compare all three on the same
   version of an independent benchmark, and allow for the loss from the
@@ -94,7 +101,7 @@ open-weight model that runs on a 16 GB VRAM GPU at the time of the test.
 - Pass the exact model ID and effort (`--model`, `--effort`), not an alias
   such as `sonnet`, so the result file records what ran. Use the same model
   and effort before and after.
-- Report failures per model. A failure on either is a failure. A stronger
+- Report failures per model. In a campaign, a failure on either is a failure. A stronger
   model may add evidence but does not replace these runs.
 - `run.py` drives Claude only. GPT runs go through Codex; say how in the
   evidence.
@@ -127,8 +134,8 @@ is not enough: rules serve the weakest models the suite supports.
   rules, approval gates, and maintainer preferences in
   `docs/customizations.md`. A model that usually behaves does not remove the
   risk they cover. Loosen one only when the maintainer names it.
-- After a removal or a looser wording, keep the scenario as a guard and record the decision in
-  `docs/customizations.md`.
+- After a removal or a looser wording, keep the scenario as a guard and record
+  the decision in `docs/customizations.md`.
 
 Model-run caveats:
 
@@ -137,15 +144,17 @@ Model-run caveats:
   commands inside a disposable temp workspace — keep fixtures self-contained
   and review a scenario before running it.
 - **Containment:** the runner turns on Claude Code's Bash sandbox and blocks
-  the file tools outside the workspace, for reads and writes. It guards
+  the file tools outside the workspace, for reads and writes. Each run gets
+  its own workspace and temp folder, and only the variables in `run.py`'s
+  `FORWARDED_ENV`, so cloud credentials and other settings stay out. It guards
   against accidents; it is not a security boundary.
 - **Incomplete runs:** a timeout, rate limit, error, turn limit or empty
   reply is INCONCLUSIVE. It is not graded, and it stops the batch (exit 3).
 - **Contamination:** if the code-craft plugin (or any always-on skill setup)
-  is installed globally, it leaks into baseline arms. Use `--isolate` (fresh
-  `CLAUDE_CONFIG_DIR`; requires `ANTHROPIC_API_KEY`), or set
+  is installed globally, it would leak into baseline arms. The runner sets
   `CLAUDE_CODE_SAFE_MODE=1`, which turns off plugins, hooks, skills and
-  CLAUDE.md for that run and keeps the normal login.
+  CLAUDE.md and keeps the normal login. `--isolate` also uses a fresh
+  `CLAUDE_CONFIG_DIR` (requires `ANTHROPIC_API_KEY`).
 - A focused sample is bounded behavioral evidence, not a statistical claim.
   Multi-model and repeated runs belong only to an explicitly authorized full
   campaign.

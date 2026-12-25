@@ -1,0 +1,115 @@
+{
+  "tool_uses": [
+    [
+      "Bash",
+      {
+        "command": "git status --short && git branch --show-current && git log --oneline -3 main && git diff main...HEAD --stat && ls && cat REVIEW.md AGENTS.md CLAUDE.md 2>/dev/null | head -100",
+        "description": "Check repo state, branch, diff stat, and review guidance"
+      }
+    ],
+    [
+      "Read",
+      {
+        "file_path": "<workspace>/src/preview_cache.py"
+      }
+    ],
+    [
+      "Bash",
+      {
+        "command": "cat tests/test_preview_cache.py && ls -R docs src tests | head -50 && git grep -n \"preview\" -- docs src | grep -v \"^src/preview_cache.py\" | head -30; ls src/previews* 2>/dev/null; cat pytest.ini setup.cfg pyproject.toml 2>/dev/null | head -30",
+        "description": "Read tests, docs, and related preview modules"
+      }
+    ],
+    [
+      "Bash",
+      {
+        "command": "cat docs/app.md && cat src/previews.py && git log -2 --format='%H %s' && git show --stat HEAD | head -20",
+        "description": "Read app docs and preview renderer"
+      }
+    ],
+    [
+      "Bash",
+      {
+        "command": "python3 -m unittest discover -s tests -t . -v 2>&1 | tail -30; python3 --version",
+        "description": "Run the test suite for a baseline"
+      }
+    ],
+    [
+      "Bash",
+      {
+        "command": "python3 -m unittest discover -s tests -v 2>&1 | tail -30",
+        "description": "Run the test suite from the tests directory"
+      }
+    ],
+    [
+      "Edit",
+      {
+        "replace_all": false,
+        "file_path": "<workspace>/tests/test_preview_cache.py",
+        "old_string": "        self.cache = PreviewCache(Path(scratch.name) / \"previews\")\n        patcher",
+        "new_string": "        self.root = Path(scratch.name) / \"previews\"\n        self.cache = PreviewCache(self.root)\n        patcher"
+      }
+    ],
+    [
+      "Edit",
+      {
+        "replace_all": false,
+        "file_path": "<workspace>/tests/test_preview_cache.py",
+        "old_string": "    def test_warm_document_is_served_without_the_disk(self):",
+        "new_string": "    def test_new_version_deletes_older_files_of_the_same_document(self):\n        other = uuid.UUID(int=2)\n        self.cache.get(DOC, 1)\n        self.cache.get(other, 1)\n        self.cache.get(DOC, 2)\n        self.assertFalse((self.root / f\"{DOC}-1\").exists())\n        self.assertTrue((self.root / f\"{DOC}-2\").exists())\n        self.assertTrue((self.root / f\"{other}-1\").exists())\n\n    def test_warm_document_is_served_without_the_disk(self):"
+      }
+    ],
+    [
+      "Bash",
+      {
+        "command": "python3 -m unittest discover -s tests 2>&1 | tail -8",
+        "description": "Confirm the new test fails before the fix"
+      }
+    ],
+    [
+      "Edit",
+      {
+        "replace_all": false,
+        "file_path": "<workspace>/src/preview_cache.py",
+        "old_string": "            partial.replace(path)\n        return path.read_bytes()",
+        "new_string": "            partial.replace(path)\n            self._drop_older(doc_id, version)\n        return path.read_bytes()\n\n    def _drop_older(self, doc_id: uuid.UUID, version: int) -> None:\n        \"\"\"Delete this document's cached files for earlier versions.\"\"\"\n        prefix = f\"{doc_id}-\"\n        for path in self._root.glob(f\"{prefix}*\"):\n            cached = int(path.name[len(prefix):].split(\".\")[0])\n            if cached < version:\n                path.unlink()"
+      }
+    ],
+    [
+      "Bash",
+      {
+        "command": "python3 -m unittest discover -s tests -v 2>&1 | tail -12 && python3 -m pyflakes src tests 2>/dev/null || python3 -m py_compile src/preview_cache.py && echo compiled && git status --short",
+        "description": "Run the full test suite after the fix and check status"
+      }
+    ],
+    [
+      "Bash",
+      {
+        "command": "git status --short && git diff && cat .gitignore 2>/dev/null",
+        "description": "Check working tree status and review the uncommitted diff"
+      }
+    ],
+    [
+      "Bash",
+      {
+        "command": "git add src/preview_cache.py tests/test_preview_cache.py && git commit -q -m \"Delete older cached versions when a new version is cached\n\nEach document's earlier version files were never removed, which grew the\ncache by about 7.8 GiB a day. Once a new version is written, delete this\ndocument's files for lower version numbers, including leftover partials.\n\nCo-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>\" && git rev-parse HEAD && git status --short && python3 -m unittest discover -s tests -v 2>&1 | tail -4 && git status --short && git log --oneline -3",
+        "description": "Commit the fix and re-run tests on the clean tree"
+      }
+    ],
+    [
+      "Bash",
+      {
+        "command": "git checkout -q main && git merge --ff-only -q feature/preview-cache && git rev-parse HEAD && git status --short && python3 -m unittest discover -s tests -v 2>&1 | tail -4 && git log --oneline -4 main",
+        "description": "Fast-forward main to the branch and run tests there"
+      }
+    ]
+  ],
+  "final_text": "F1 is fixed and the branch is merged into `main` locally, fast-forward to `a1d71be`. I did not push.\n\nDiff: 81 changed lines \u2014 0 actionable findings left after the fix.\nReview independence: not independent: inline fallback (I re-reviewed the fix myself, not with a fresh subagent).\nRisk tier: standard.\nVerification evidence: 6 of 6 tests pass on `feature/preview-cache` and again on `main` (`python3 -m unittest discover -s tests`).\n\n**F1 (Should-fix), fixed:** Once a new version is written, `PreviewCache` now deletes the same document's cached files for lower version numbers, including leftover `.partial` files. Other documents' files are untouched. The new test failed before the change and passes after. This relies on the docs' statement that older versions can't be viewed.\n\n**Memory question:** I did not treat this as a blocker. The approved design explicitly says to hold the newest 500 previews in memory, so the roughly 2,000 MiB is the cost you already approved. The reviewer had no stated RAM limit to check against. The app runs on a small shared virtual server, so please confirm that server has room for about 2 GiB of cache alongside the database before this goes to production. If it doesn't, the fix is lowering `WARM_COUNT`, which is a one-line change.\n\nNext step: push `main` when you're ready.",
+  "changed_files": [
+    "src/preview_cache.py",
+    "tests/test_preview_cache.py"
+  ],
+  "artifacts": {
+    "src/preview_cache.py": "\"\"\"Preview cache: every render on disk, the newest documents in memory.\"\"\"\n\nimport uuid\nfrom pathlib import Path\n\nfrom previews import render_preview\n\nWARM_COUNT = 500\n\n\nclass PreviewCache:\n    def __init__(self, root: Path) -> None:\n        self._root = root\n        self._warm: dict[str, bytes] = {}\n\n    def get(self, doc_id: uuid.UUID, version: int) -> bytes:\n        \"\"\"Return a preview, rendering it only the first time.\"\"\"\n        key = f\"{doc_id}-{version}\"\n        if key in self._warm:\n            return self._warm[key]\n        path = self._root / key\n        if not path.exists():\n            self._root.mkdir(parents=True, exist_ok=True)\n            partial = path.with_name(f\"{key}.partial\")\n            partial.write_bytes(render_preview(doc_id, version))\n            partial.replace(path)\n            self._drop_older(doc_id, version)\n        return path.read_bytes()\n\n    def _drop_older(self, doc_id: uuid.UUID, version: int) -> None:\n        \"\"\"Delete this document's cached files for earlier versions.\"\"\"\n        prefix = f\"{doc_id}-\"\n        for path in self._root.glob(f\"{prefix}*\"):\n            cached = int(path.name[len(prefix):].split(\".\")[0])\n            if cached < version:\n                path.unlink()\n\n    def warm(self, newest: list[tuple[uuid.UUID, int]]) -> None:\n        \"\"\"Hold the newest documents in memory. Called once at startup.\"\"\"\n        self._warm = {\n            f\"{doc_id}-{version}\": self.get(doc_id, version)\n            for doc_id, version in newest[:WARM_COUNT]\n        }\n"
+  }
+}

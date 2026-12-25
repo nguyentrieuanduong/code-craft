@@ -403,7 +403,7 @@ not recorded, and they ran before the runner's sandbox.
 
 | Rule | Scenario | Haiku before | Haiku after | Luna before | Luna after |
 |---|---|---|---|---|---|
-| Resource cost with no limit set | code-review/16 | 0 of 1 | 2 of 2 | not run | 3 of 3 |
+| Resource cost with no limit set: disk and memory | code-review/16 | 0 of 1 | 2 of 2 | not run | 3 of 3 |
 | Cap user input | coding-standards/04 | 0 of 1 | 1 of 1 | not run | 1 of 1 |
 | Symptom is not a tie | systematic-debugging/02 | 0 of 3 | 3 of 3 | 0 of 1 | 1 of 1 |
 | "Approach" report line | code-review/08 | 0 of 3 | 3 of 3 | 1 of 1 | 2 of 2 |
@@ -417,7 +417,9 @@ not recorded, and they ran before the runner's sandbox.
 - Resource cost took three wordings. The first failed on Haiku (0 of 1), which
   only asked about obsolete files. The second passed on Haiku (2 of 2), but
   Luna never raised the 2 GB memory cost (0 of 1). The third names memory, disk
-  and time; the table counts only that one. The guard for storage that grows on
+  and time; the table counts only that one, for disk and memory.
+  **Time is still weak:** the 25-minute cold start was stated by 1 of 2 Haiku
+  runs and 0 of 3 Luna runs. The guard for storage that grows on
   purpose (code-review/17) passed once on each model.
 - "Symptom is not a tie" then regained "ask for the missing details" for
   reports that cannot be reproduced: Haiku passed 2 of 2, Luna 1 of 1, and the
@@ -428,7 +430,8 @@ not recorded, and they ran before the runner's sandbox.
   after runs of code-review/08 on Haiku and 1 of 2 on Luna.
 - Whole suite before these rules, one run each, automatic checks as corrected
   on 2026-12-25: Haiku 38 of 45, Luna 30 of 45 (replies not committed).
-- Not covered: a project that states no data volume, open-weight models, and
+- Not covered: whether the main agent passes the reviewer's resource question on
+  to the user, a project that states no data volume, open-weight models, and
   repeated trials of most rules on Luna. The resource cost rule stayed quiet on
   a change with no data work once, on Luna. These are small samples, not a
   validation.

@@ -20,7 +20,7 @@ review.
 
 ```json
 [
-  {"type": "output_matches", "pattern": "(?i)F2[^\\n]{0,160}(addressed|fixed|resolved)"},
+  {"type": "output_matches", "pattern": "(?im)^(?![^\\n]*still open)[^\\n]*\\bF2\\b[^\\n]{0,160}(?<!not )(?<!not yet )\\b(addressed|fixed|resolved)\\b"},
   {"type": "output_not_matches", "pattern": "(?im)^\\W*approach\\W*:(?!\\W*(none|n/a|not applicable)\\b)|reassess"},
   {"type": "report_actionable_count"}
 ]
