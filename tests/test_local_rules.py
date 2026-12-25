@@ -44,6 +44,16 @@ class WorkingFilesRuleTest(unittest.TestCase):
         )
 
 
+class UserInputCapRuleTest(unittest.TestCase):
+    def test_coding_standards_caps_user_input(self):
+        self.assertIn(
+            "Treat user input as unpredictable: cap its size and count, and define"
+            " what happens above the cap.",
+            " ".join(STANDARDS.read_text().split()),
+            REFRESH_HINT,
+        )
+
+
 class SecurityBaselineRulesTest(unittest.TestCase):
     def setUp(self):
         self.text = SECURITY.read_text()

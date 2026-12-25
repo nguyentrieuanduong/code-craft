@@ -54,6 +54,8 @@ description: >-
   error, or add context the boundary cannot know.
 - Never add error handling for scenarios that cannot happen. Validate at
   system boundaries (user input, external APIs); trust internal code.
+  Treat user input as unpredictable: cap its size and count, and define what
+  happens above the cap.
 - **Resilient attribute collection**: when gathering best-effort attributes,
   pre-initialize each to its fallback, run in priority order, and build the
   result in both success and error branches from whatever was captured.
