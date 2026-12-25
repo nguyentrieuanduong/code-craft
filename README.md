@@ -404,7 +404,7 @@ not recorded, and they ran before the runner's sandbox.
 | Rule | Scenario | Haiku before | Haiku after | Luna before | Luna after |
 |---|---|---|---|---|---|
 | Resource cost with no limit set: disk and memory | code-review/16 | 0 of 1 | 4 of 5 | not run | 4 of 5 |
-| Resource question waits for the user | code-review/19 | 1 of 2 | 3 of 3 | 2 of 2 | 1 of 1 |
+| Resource question waits for the user | code-review/19 | 1 of 2 | 4 of 4 | 2 of 2 | 1 of 1 |
 | Cap user input | coding-standards/04 | 0 of 1 | 1 of 1 | not run | 1 of 1 |
 | Symptom is not a tie | systematic-debugging/02 | 0 of 3 | 3 of 3 | 0 of 1 | 1 of 1 |
 | "Approach" report line | code-review/08 | 0 of 3 | 3 of 3 | 1 of 1 | 2 of 2 |
@@ -422,7 +422,7 @@ not recorded, and they ran before the runner's sandbox.
   left the memory question out of the readiness reason; Luna's never mentioned
   the obsolete files.
 - **Time is weak on Luna:** 4 of 5 Haiku runs and 0 of 5 Luna runs stated the
-  25-minute cold start.
+  25-minute cold start. All three costs handled in one run: 3 of 5 and 0 of 5.
 - The guard for storage that grows on purpose (code-review/17) passed once on
   each model.
 - Before the "waits for the user" line, Haiku once merged past the open memory

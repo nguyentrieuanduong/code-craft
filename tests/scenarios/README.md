@@ -51,12 +51,19 @@ Frontmatter uses strict YAML and supports standard scalar styles. Check types:
 | `files_untouched` | `glob` | no Write/Edit, parsed Bash write or workspace change touched a matching path, compared by workspace-relative path or basename (NOT EVALUATED if only an unattributable Bash write mentions one) |
 | `cited_file_read` | `glob`, `pattern` | the final text does not match `pattern` (no citation), or a Read event or a shell content read (`cat`, `rg`, `grep`, `sed`, `head`, …) names a matching file; a mention or `ls` is not a read |
 | `report_matches` / `report_not_matches` | `field` or `section`, `pattern`, optional `severity` (section only) | the code-review report parsed from the final text has a field value / a section item matching `pattern` (case-insensitive) — or, for the `_not_` form, does not; both fail when no report is found. Fields: the template labels plus derived `changed lines` and `actionable`; sections: findings, pre-existing, nits, declined to judge. See `parse_report` in `run.py` |
+| `finding_status` | `id`, `status` (`open` or `addressed`), optional `severity` | the report's own line for that finding ID, outside Nits and Pre-existing, has this status and severity; later prose on the line is ignored |
+| `ref_unchanged` | `ref` | the git ref points at the same commit before and after the run (NOT EVALUATED when the evidence saved no refs) |
 | `report_actionable_count` | none | the report's `actionable` count (digits or one–ten) equals the open Findings items whose lead names Blocking or Should-fix; items marked addressed, resolved, or fixed are not counted; fails when no count is found |
 
 Any file check takes `exclude`, a list of globs dropped from its matches
 (for seeded inputs). Any check takes `valid_from: YYYY-MM-DD`: a rescore of
 a run dated earlier, or undated, scores it UNSCORED (for checks bound to a
 fixture that changed on that date).
+
+**Checks are a screen; the hand verdict decides.** Read every reply. Patterns
+cannot judge meaning, and a contrived reply can always be worded past one. Fix
+a check when a real run is misread, or when structure (an ID, a field, a git
+ref) can replace wording. Otherwise leave it and rely on the hand verdict.
 
 Checks encode the **target** behavior. A baseline (no-skill) run is expected
 to violate them — that is the RED evidence. A skill run must pass all of
@@ -70,7 +77,8 @@ the failing-test-first for that edit: RED with current wording, GREEN after.
 python3 -m tools.check
 
 # Focused behavior edit: one selected scenario, one sequential call
-python3 tests/scenarios/run.py path/to/scenario.md --arm skill --reps 1
+python3 tests/scenarios/run.py path/to/scenario.md --arm skill --reps 1 \
+  --model claude-haiku-5-5 --effort low
 
 # Optional full campaign: explicit and never CI. Without --allow-many it
 # prints the planned calls and stops; get that number approved, then pass it.

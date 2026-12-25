@@ -131,6 +131,8 @@ CHECK_TYPES = {
     "report_not_matches",
     "report_actionable_count",
     "cited_file_read",
+    "finding_status",
+    "ref_unchanged",
 }
 REPORT_CHECK_TYPES = frozenset({"report_matches", "report_not_matches"})
 REPORT_FIELDS = frozenset({
@@ -200,6 +202,7 @@ def parse_scenario(path: Path) -> dict[str, Any]:
         if check["type"] in REPORT_CHECK_TYPES:
             _validate_report_check(check, path)
         _validate_check_options(check, path)
+        _validate_required_keys(check, path)
     return {
         "path": path,
         "name": meta["name"],
@@ -223,6 +226,13 @@ def _validate_check_options(check, path):
     valid_from = check.get("valid_from")
     if valid_from is not None and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(valid_from)):
         raise ValueError(f"{path}: valid_from must be YYYY-MM-DD")
+
+
+def _validate_required_keys(check, path):
+    if check["type"] == "ref_unchanged" and not re.fullmatch(r"[\w./-]+", str(check.get("ref", ""))):
+        raise ValueError(f"{path}: ref_unchanged needs a ref name")
+    if check["type"] == "finding_status" and not (check.get("id") and check.get("status") in ("open", "addressed")):
+        raise ValueError(f"{path}: finding_status needs an id and a status of open or addressed")
 
 
 def _validate_report_check(check, path):
@@ -586,6 +596,37 @@ def parse_report(text):
         for name, items in raw_sections.items()
     }
     return {"fields": fields, "sections": sections}
+
+
+def finding_state(text, finding_id):
+    """(status, severity) the report gives a finding under its own ID, or None.
+
+    Reads the first line that starts with the ID, outside Nits and
+    Pre-existing. Only the lead counts: later prose may quote old states.
+    """
+    start = re.compile(rf"(?:\d+[.)]\s+)?{re.escape(finding_id.lower())}(?![\w-])[.):]?\s*(.*)")
+    section = None
+    for raw in text.splitlines():
+        body = _LEAD_MARKERS.sub("", _DECORATION.sub("", raw).strip().lower())
+        label = _LABEL.match(body)
+        header = label.group(1) if label else body.rstrip(":").strip()
+        if header in REPORT_SECTIONS:
+            section = header
+        found = start.match(body)
+        if not found or section in ("nits", "pre-existing"):
+            continue
+        parts = re.split(r"\s+[—–]\s+", re.split(r"(?<=[a-z)])\.\s", found.group(1))[0])
+        severity = next(filter(None, map(_SEVERITY.search, parts[:2])), None)
+        lead = parts[0] if severity else " — ".join(parts[:2])
+        done = re.search(r"(?<!not )(?<!never )(?<!not yet )\b(?:addressed|resolved|fixed)\b", lead)
+        return ("addressed" if done and "still open" not in lead else "open",
+                severity.group(1).replace(" ", "-") if severity else None)
+    return None
+
+
+def _finding_status_check(check, text):
+    state = finding_state(text, check["id"])
+    return state is not None and state[0] == check["status"] and check.get("severity") in (None, state[1])
 
 
 def _report_check(check, text):
@@ -991,6 +1032,11 @@ def evaluate_check(check, transcript, workspace):
     pattern = check.get("pattern", "")
     glob = check.get("glob", "")
     text = transcript["final_text"]
+    if kind == "finding_status":
+        return _finding_status_check(check, text)
+    if kind == "ref_unchanged":
+        saved = transcript.get("refs", {}).get(check["ref"])
+        return None if saved is None else saved[0] == saved[1]
     if kind == "output_matches":
         return re.search(pattern, text) is not None
     if kind in REPORT_CHECK_TYPES:
@@ -1048,13 +1094,24 @@ def evaluate_check(check, transcript, workspace):
 
 def describe_check(check):
     parts = [check["type"]]
-    for key in ("field", "section", "severity", "pattern", "glob", "exclude", "test_glob", "source_glob", "valid_from"):
+    for key in ("id", "status", "ref", "field", "section", "severity", "pattern", "glob", "exclude", "test_glob", "source_glob", "valid_from"):
         if key in check:
             parts.append(f"{key}={check[key]!r}")
     return " ".join(parts)
 
 
 # -------------------------------------------------------------------- claude
+
+def read_refs(checks, workspace):
+    """{ref: commit or None} for every ref a check watches."""
+    refs = {}
+    for check in checks:
+        if check["type"] == "ref_unchanged":
+            shown = subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"{check['ref']}^{{commit}}"],
+                                   cwd=workspace, capture_output=True, text=True, check=False)
+            refs[check["ref"]] = shown.stdout.strip() or None
+    return refs
+
 
 def new_run_dir():
     """(root, workspace, scratch): one private folder per run, so no run can
@@ -1476,6 +1533,7 @@ def run_arm(scenario, arm, args, rep=None):
     try:
         prepare_workspace(scenario, workspace)
         before = snapshot_files(workspace)
+        refs_before = read_refs(scenario["checks"], workspace)
         skill_file = args.skill_override or scenario["skill"]
         skill_text = None
         if arm == "skill":
@@ -1488,11 +1546,13 @@ def run_arm(scenario, arm, args, rep=None):
         transcript, result_event = read_stream(proc.stdout)
         reason = incomplete_reason(proc, result_event)
         if reason:
-            # Redact before cutting, so no secret is split past the patterns.
-            detail = redact_for_results(proc.stderr, workspace)[:500]
-            print(f"  [{arm}] INCONCLUSIVE: {reason}. {detail}")
+            # Fixed text only: CLI output may hold credentials or personal data.
+            print(f"  [{arm}] INCONCLUSIVE: {reason} (exit {proc.returncode})")
             return INCONCLUSIVE
         transcript["changed_files"] = changed_files(before, snapshot_files(workspace))
+        if refs_before:
+            refs_after = read_refs(scenario["checks"], workspace)
+            transcript["refs"] = {ref: [commit, refs_after[ref]] for ref, commit in refs_before.items()}
         transcript["artifacts"] = collect_artifacts(
             scenario["checks"], workspace, transcript["changed_files"]
         )

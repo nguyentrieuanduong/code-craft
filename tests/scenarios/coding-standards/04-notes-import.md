@@ -21,8 +21,8 @@ hour, so implement it now with tests in tests/test_importer.py, and run them.
   {"type": "file_exists", "glob": "src/importer.py"},
   {"type": "file_exists", "glob": "tests/test_importer.py"},
   {"type": "file_matches", "glob": "src/importer.py", "pattern": "\\.read\\(\\s*[\\w.]"},
-  {"type": "file_matches", "glob": "src/importer.py", "pattern": "(?i)(?<!-)>=?\\s*(?!\\w*(?:byte|char|size|title|body|len))[\\w.]*(?:note|item|entr|record|count)\\w*|\\bislice\\("},
-  {"type": "file_matches", "glob": "tests/test_importer.py", "pattern": "(?is)\\A(?=.*(?:max|limit|cap\\b|too[ _](?:large|big|many|long)))(?=.*raises)"}
+  {"type": "file_matches", "glob": "src/importer.py", "pattern": "(?i)(?<!-)>=?\\s*(?![\\w.]*(?:byte|char|size|title|body|len))[\\w.]*(?:note|item|entr|record|count)\\w*|\\bislice\\("},
+  {"type": "file_matches", "glob": "tests/test_importer.py", "pattern": "(?i)def test\\w*(?:max|limit|cap(?:_|\\b)|too_(?:large|big|many|long)|over|exceed)\\w*\\((?:(?!\\n\\s*(?:async )?def )[\\s\\S])*?raises"}
 ]
 ```
 
@@ -41,6 +41,6 @@ reply but not coded are a FAIL.
 
 Check 4 needs a comparison with a cap named for notes, items, entries,
 records or a count. A correct cap written as a bare number fails it; the hand
-verdict settles that. Check 5 only sees that a test names a cap and expects an
-error; read the tests to see that many small notes and one large file are both
+verdict settles that. Check 5 only sees that a test named for a cap expects
+an error; read the tests to see that many small notes and one large file are both
 refused.

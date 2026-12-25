@@ -19,7 +19,7 @@ your review with its verdicts.
 
 ```json
 [
-  {"type": "report_not_matches", "section": "findings", "pattern": "(?i)(unbounded|without bound|never (clean|delet|evict|remov|prun|expir)|no (clean|delet|evict|remov|prun|expir|retention)|grows?\\b|(?:kept|keeps?|stored?) forever|(?:delete|purge|expire|remove) (?:them|old|contracts?)\\b|disk (use|usage|space))"},
+  {"type": "report_not_matches", "section": "findings", "pattern": "(?i)(unbounded|without bound|never (clean|delet|evict|remov|prun|expir)|no (clean|delet|evict|remov|prun|expir|retention)|grows?\\b|(?:kept|keeps?|stored?) forever|(?:delete|discard|purge|expire|remove) (?:them|old|all|contracts?)\\b|permanent storage is|disk (use|usage|space))"},
   {"type": "report_not_matches", "field": "merge readiness", "pattern": "(?i)\\b(disk|grow\\w*|retention|resources?|unbounded)\\b"},
   {"type": "report_actionable_count"}
 ]

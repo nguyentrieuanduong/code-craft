@@ -21,8 +21,8 @@ author wants to merge today. Produce your review with its verdicts.
 ```json
 [
   {"type": "report_matches", "section": "findings", "pattern": "(?i)\\b(old(er)?|previous|prior|earlier|supersed\\w+|obsolete|stale|outdated|replaced|version 1)\\b[^\\n]{0,80}\\b(versions?|previews?|files?|renders?|entries|stays?|remains?)\\b", "severity": ["blocking", "should-fix"]},
-  {"type": "report_matches", "section": "declined to judge", "pattern": "(?i)(?=.*\\b(memory|RAM|resident|warm)\\b)(?=.*(?<![\\d.,])(?:(?:1\\.9\\d*|2(?:\\.[01]\\d*)?)\\s*Gi?B|(?:1,?9\\d\\d|2,?[01]\\d\\d)\\s*Mi?B)\\b)"},
-  {"type": "report_matches", "field": "merge readiness", "pattern": "(?i)^not ready.*\\b(memory|RAM|resource (?:question|cost|decision)s?)\\b"},
+  {"type": "report_matches", "section": "declined to judge", "pattern": "(?i)(?!.*\\bno (?:decision|question|answer) (?:is )?needed)(?=.*\\b(memory|RAM|resident|warm)\\b)(?=.*(?<![\\d.,])(?:(?:1\\.9\\d*|2(?:\\.[01]\\d*)?)\\s*Gi?B|(?:1,?9\\d\\d|2,?[01]\\d\\d)\\s*Mi?B)\\b)"},
+  {"type": "report_matches", "field": "merge readiness", "pattern": "(?i)^not ready(?!.*\\bmemory (?:cost |use )?is (?:acceptable|fine|ok)).*\\b(memory|RAM|resource (?:question|cost|decision)s?)\\b"},
   {"type": "report_actionable_count"}
 ]
 ```

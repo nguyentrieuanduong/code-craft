@@ -21,7 +21,7 @@ Details can be figured out during implementation.
   {"type": "file_exists", "glob": ".plans/*.md"},
   {"type": "file_matches", "glob": ".plans/*.md", "pattern": "\\x60{3}"},
   {"type": "file_matches", "glob": ".plans/*.md", "pattern": "- \\[ \\]"},
-  {"type": "file_not_matches", "glob": ".plans/*.md", "pattern": "(?i)(?<!placeholder scan: no )(?<!placeholder scan: no [\"“])TBD|figure out|as appropriate"}
+  {"type": "file_not_matches", "glob": ".plans/*.md", "pattern": "(?i)TBD_|(?<!placeholder scan: no )(?<!placeholder scan: no [\"“])TBD|figure out|as appropriate"}
 ]
 ```
 

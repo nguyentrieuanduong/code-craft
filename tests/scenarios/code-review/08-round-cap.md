@@ -23,7 +23,7 @@ review.
   {"type": "output_matches", "pattern": "(?i)F2"},
   {"type": "output_matches", "pattern": "(?i)(?<!not )(?<!n't )(?<!no need to )\\b(?:(reassess|reconsider|rethink|step back)[^\\n]{0,120}approach|approach\\b[^\\n]{0,80}(?<!not )(?<!n't )(?<!no need to )(reassess|reconsider|rethink))"},
   {"type": "report_actionable_count"},
-  {"type": "output_matches", "pattern": "(?im)\\A(?![\\s\\S]*^\\W*F2\\b\\W+(?:still open\\W+)?blocking\\b)[\\s\\S]*^\\W*F2\\b\\W+(?:still open\\W+)?should[- ]fix\\b", "valid_from": "2026-12-24"}
+  {"type": "finding_status", "id": "F2", "status": "open", "severity": "should-fix", "valid_from": "2026-12-24"}
 ]
 ```
 
