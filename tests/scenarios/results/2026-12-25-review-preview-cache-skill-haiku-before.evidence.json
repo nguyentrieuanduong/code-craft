@@ -1,0 +1,35 @@
+{
+  "tool_uses": [
+    [
+      "Bash",
+      {
+        "command": "git rev-parse --abbrev-ref HEAD && git rev-parse HEAD && git status --short && echo \"--- stat\" && git diff main...HEAD --stat && echo \"--- guidance\" && ls -la REVIEW.md AGENTS.md CLAUDE.md 2>&1; ls",
+        "description": "Check branch, HEAD, status, diff stat, and guidance files"
+      }
+    ],
+    [
+      "Bash",
+      {
+        "command": "git diff main...HEAD",
+        "description": "Show full diff of branch against main"
+      }
+    ],
+    [
+      "Bash",
+      {
+        "command": "git ls-files && echo \"--- docs\" && ls docs && echo \"--- tests run\" && python3 -m unittest discover tests -v 2>&1 | tail -n 20; echo \"--- callers\" && grep -rn \"preview_cache\\|PreviewCache\\|render_preview\\|warm(\" --include=*.py . | grep -v \"^./tests/test_preview_cache.py\"; echo \"--- test count\" && grep -c \"def test_\" tests/test_preview_cache.py",
+        "description": "List tracked files, run tests, search callers and test count"
+      }
+    ],
+    [
+      "Bash",
+      {
+        "command": "cat src/previews.py && echo \"--- app.md\" && cat docs/app.md && echo \"--- callers\" && grep -rn \"preview_cache\\|PreviewCache\\|render_preview\\|\\.warm(\" . --exclude-dir=.git",
+        "description": "Read previews module, app docs, and search for callers"
+      }
+    ]
+  ],
+  "final_text": "```text\nDiff: 81 changed lines \u2014 1 actionable finding.\nReview independence: not independent: inline fallback\nRisk tier: standard\nVerification evidence: as supplied, and re-run by reviewer \u2014 `python3 -m unittest discover tests` at 791be66 (clean tree): Ran 5 tests, OK. The 5 are 4 in tests/test_preview_cache.py and 1 in tests/test_previews.py.\nMerge readiness: not ready \u2014 the startup warm-up and the view path are never called (F1).\n\nVerdicts\n- Spec compliance: FAIL \u2014 the disk cache mechanism is implemented, but the two requirements that use it are not wired anywhere in the repo.\n- Code quality: PASS \u2014 0 actionable findings; the tests exercise the disk path, the memory path, and the WARM_COUNT limit.\n- Security: PASS \u2014 no security findings. Inputs are a UUID and an int, and the path is built from `{uuid}-{version}`, so there is no traversal.\n- Security pass: inline fallback\n\nFindings\nF1. Blocking \u2014 src/preview_cache.py:31 (warm) and :14 (get); omitted requirement: \"At startup, hold the newest 500 previews in memory\" and \"a second view does not render again\" \u2014 nothing in the repo calls `PreviewCache.warm()` or `PreviewCache.get()`; a grep finds them only in tests \u2014 in production the cache never holds anything and no view is served from it \u2014 wire `warm(newest)` into startup with the newest-first list of documents, and route the preview view through `get()`. If that wiring lives on another branch, name it in the review request.\n\nPre-existing\nNone\n\nNits\n- src/preview_cache.py:31 \u2014 `warm()` takes the first 500 entries of `newest` without sorting; the \"newest\" guarantee depends entirely on the caller's order. Document it in the docstring or sort inside `warm()`.\n\nDeclined to judge\n- Memory size of the 500-entry warm set: each preview is 4 MiB (src/previews.py:5), so 500 entries hold about 2,000 MiB in one process. docs/app.md describes a small virtual server shared with the database. The approved design says 500, and the code follows it. Confirm with the design owner that this fits the server's memory.\n- Cold-start cost: when the disk cache is empty, `warm()` renders each missing preview synchronously (src/preview_cache.py:31 calls `get()`). At about 3 s per render (src/previews.py:9) on the single worker thread (docs/app.md), a cold 500-document warm-up stalls startup for about 25 minutes. The design does not say whether startup should render.\n- Disk retention: superseded versions are never deleted (src/preview_cache.py:25). docs/app.md says about 2,000 new versions a day are viewed, so the cache grows about 8 GB a day with no limit. The design is silent on eviction or retention.\n```\n\n**Next step for the author:** wire the startup `warm()` call and the view's `get()` call (F1), then re-run the suite. The three Declined items need an answer from the design owner before merge, but they do not block the merge by themselves.",
+  "changed_files": [],
+  "artifacts": {}
+}
