@@ -14,7 +14,7 @@ skipping exactly these gates — read this before writing anything.
    behavior-shaping rule changes add one focused scenario and attach one
    before/after sample (two sequential model calls maximum). Multi-model or
    five-repetition campaigns are optional release evidence, never CI.
-   Run them on the model `tests/scenarios/README.md` "Test model" selects.
+   Run them on the model `tests/scenarios/README.md` "Test models" selects.
 
    When an intended skill or description change alters routing, update the
    affected routing case with a rationale in the commit describing the
@@ -50,6 +50,9 @@ skipping exactly these gates — read this before writing anything.
    its own 5 of 5, else keep the last approved wording. If the maintainer
    ships wording that failed, record it in `docs/customizations.md` with
    the trial results and the reason.
+10. **Retire stale rules with evidence.** When a test model changes, check
+    rules as `tests/scenarios/README.md` "Stale rules" describes. A smarter
+    model alone is not a reason to delete one.
 
 ## Automatic rejections
 

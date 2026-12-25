@@ -81,22 +81,47 @@ python3 tests/scenarios/run.py --all --arm both --reps 5 --allow-many 130
 is capped at two calls unless numeric `--allow-many N` is at least the printed
 planned total.
 
-### Test model
+### Test models
 
 Skills must work on small models, not only on strong ones that behave well
-without them. Run scenarios on the available model closest in capability to
-the best open-weight model that runs on a 16 GB VRAM GPU at the time of the
-test.
+without them. Run scenarios on one low-tier model from each family, Claude and
+GPT: the available model and effort closest in capability to the best
+open-weight model that runs on a 16 GB VRAM GPU at the time of the test.
 
-- Check again before each round of runs: compare both models on the same
+- Check again before each round of runs: compare all three on the same
   version of an independent benchmark, and allow for the loss from the
   quantization that fits 16 GB.
-- Pass the exact model ID, not an alias such as `sonnet`, so the result file
-  records what ran. Use the same model before and after.
-- A stronger model may add evidence but does not replace this run.
-- 2026-12-24: `claude-haiku-5-5`, the closest current Claude model. It is
-  still somewhat stronger than the open models that fit, so a pass is not
-  proof for them.
+- Pass the exact model ID and effort (`--model`, `--effort`), not an alias
+  such as `sonnet`, so the result file records what ran. Use the same model
+  and effort before and after.
+- Report failures per model. A failure on either is a failure. A stronger
+  model may add evidence but does not replace these runs.
+- `run.py` drives Claude only. GPT runs go through Codex; say how in the
+  evidence.
+
+| 2026-12-24 | Effort | Artificial Analysis Intelligence Index v5.1.1 |
+|---|---|---|
+| Reference: Inkling 2 Mini, a build that fits 16 GB | — | 19 (unquantized) |
+| `claude-haiku-5-5` | low | 17 |
+| `gpt-6-luna` | high | 19 |
+
+### Stale rules
+
+A rule is stale when both test models behave correctly without it. A stronger
+model passing is not enough: rules serve the weakest models the suite supports.
+
+- **When:** a test model changes, or the maintainer asks.
+- **How:** copy the skill to `tmp/`, delete only that rule, freeze the checks,
+  and run every scenario the rule affects, its over-fire guards included, 5
+  times on each test model. Any failure, disagreement or incomplete run: keep
+  the rule. All passed by hand: propose removing it to the maintainer.
+- **Unknown, not stale:** a rule with no scenario. Write one first.
+- **Never removed this way:** security-baseline, the four hook-enforced
+  rules, approval gates, and maintainer preferences in
+  `docs/customizations.md`. A model that usually behaves does not remove the
+  risk they cover.
+- After a removal, keep the scenario as a guard and record the decision in
+  `docs/customizations.md`.
 
 Model-run caveats:
 
