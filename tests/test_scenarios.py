@@ -1969,7 +1969,7 @@ class FixtureTest(unittest.TestCase):
 class ReviewCasesFixtureTest(unittest.TestCase):
     VARIANTS = (
         "clean", "offbyone", "preexisting", "ambiguous", "rereview",
-        "roundcap", "consumer", "sqli", "symptomfix", "highrisk", "reviewmd",
+        "roundcap", "roundresolved", "consumer", "sqli", "symptomfix", "highrisk", "reviewmd",
     )
 
     def build(self, variant):
@@ -2022,6 +2022,18 @@ class ReviewCasesFixtureTest(unittest.TestCase):
         workspace = self.build("roundcap")
         tags = self.run_in(workspace, "git", "tag", "--list", "review-round-*")
         self.assertEqual(tags.stdout.split(), ["review-round-1", "review-round-2", "review-round-3"])
+
+
+    def test_roundresolved_fixes_the_last_open_finding(self):
+        workspace = self.build("roundresolved")
+        result = self.run_in(
+            workspace, sys.executable, "-c",
+            "import sys; sys.path.insert(0, 'src'); from slug import slugify; "
+            "print(slugify('A  b'), slugify('a, b!'))",
+        )
+        self.assertEqual(result.stdout.split(), ["a-b", "a-b"], result.stderr)
+        tags = self.run_in(workspace, "git", "tag", "--list", "review-round-*")
+        self.assertEqual(len(tags.stdout.split()), 3)
 
 
 class RefreshCasesFixtureTest(unittest.TestCase):
