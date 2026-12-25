@@ -211,6 +211,8 @@ evidence.
 - Unjustified finding → push back with evidence, respectfully and concretely.
   Blind compliance introduces as many bugs as blind refusal.
 - Ambiguous finding → ask a clarifying question rather than guessing intent.
+- An open resource question is the user's to answer: ask, and do not merge
+  before the answer. An approved design does not answer it.
 - Never mark a finding resolved without the fix verified (fresh test run).
 - A finding that recurs across reviews belongs in the project's rules:
   propose a `REVIEW.md` entry, lint rule, or skill change to the user —

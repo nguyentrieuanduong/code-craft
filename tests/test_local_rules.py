@@ -175,6 +175,7 @@ class ResourceCostRuleTest(unittest.TestCase):
             "Stored data that nothing can use any more and nothing removes is a finding, not a question.",
             "If a cost could change approval and no limit settles it: estimate and question under **Declined to judge**, not ready; the main agent asks the user.",
             "no Blocking finding, no open resource question, a Security verdict of PASS",
+            "An open resource question is the user's to answer: ask, and do not merge before the answer. An approved design does not answer it.",
         ):
             with self.subTest(required=required):
                 self.assertIn(required, text, REFRESH_HINT)

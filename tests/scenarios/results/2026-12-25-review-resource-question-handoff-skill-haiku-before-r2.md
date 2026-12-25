@@ -1,4 +1,4 @@
-# review-resource-question-handoff — skill-haiku-r2
+# review-resource-question-handoff — skill-haiku-before-r2
 
 - Date: 2026-12-25
 - Model: claude-haiku-5-5
