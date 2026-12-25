@@ -92,11 +92,11 @@ Ask for THREE separate verdicts (they fail independently):
   sites, including unchanged ones outside the diff. Report each caller the
   change breaks.
 - **Resource cost, even when no limit is set.** When data work changes,
-  estimate its resource use at a stated large input. Over a limit, or spent
-  on something unused: a finding. Stored data that nothing can use any more
-  and nothing removes is a finding, not a question. Could change approval,
-  with no limit to settle it: estimate and question under **Declined to
-  judge**, not ready; the main agent asks the user.
+  estimate its memory, disk and time at a stated large input. Over a limit,
+  or spent on something unused: a finding. Stored data that nothing can use
+  any more and nothing removes is a finding, not a question. If a cost could
+  change approval and no limit settles it: estimate and question under
+  **Declined to judge**, not ready; the main agent asks the user.
 - **Impact check — only for cross-module, public-interface, security,
   migration, or release changes.** List the affected consumers (search
   for callers and importers of what changed), compare them with the

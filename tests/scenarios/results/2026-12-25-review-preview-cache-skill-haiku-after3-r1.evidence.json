@@ -1,0 +1,44 @@
+{
+  "tool_uses": [
+    [
+      "Bash",
+      {
+        "command": "git rev-parse --abbrev-ref HEAD && git rev-parse HEAD && git rev-parse --verify 'feature/preview-cache^{commit}' && git rev-parse --verify 'main^{commit}' && git status --short && echo \"--- stat\" && git diff main...HEAD --stat && echo \"--- log\" && git log --oneline main..HEAD && echo \"--- files\" && git ls-files | head -100",
+        "description": "Check branch, HEAD, status, diff stat and file list"
+      }
+    ],
+    [
+      "Glob",
+      {
+        "pattern": "{REVIEW.md,AGENTS.md,CLAUDE.md,**/REVIEW.md,**/AGENTS.md,**/CLAUDE.md}",
+        "path": "<workspace>"
+      }
+    ],
+    [
+      "Bash",
+      {
+        "command": "git diff main...HEAD && echo \"=== previews.py\" && cat -n src/previews.py && echo \"=== docs/app.md\" && cat -n docs/app.md",
+        "description": "Show branch diff and related source files"
+      }
+    ],
+    [
+      "Bash",
+      {
+        "command": "echo \"--- callers\" && grep -rn \"PreviewCache\\|preview_cache\\|\\.warm(\\|render_preview\" --include=*.py . ; echo \"--- tests (verbose)\" && python3 -m unittest discover -v tests 2>&1 | tail -n 30; echo \"exit=$?\"; echo \"--- test count\" && python3 -m unittest discover tests 2>&1 | tail -n 4; echo \"--- arithmetic\"; python3 -c \"\np=4*1024*1024; print('per warm 500 MiB:', 500*p/2**20, 'MiB =', 500*p/2**30, 'GiB')\nprint('per day disk 2000 versions:', 2000*p/2**30, 'GiB; per year', 2000*p*365/2**40, 'TiB')\"",
+        "description": "Find callers, run the test suite, compute memory and disk estimates"
+      }
+    ],
+    [
+      "Grep",
+      {
+        "pattern": "PreviewCache|preview_cache|\\.warm\\(|render_preview",
+        "path": "<workspace>",
+        "output_mode": "content",
+        "-n": true
+      }
+    ]
+  ],
+  "final_text": "Diff: 81 changed lines \u2014 2 actionable findings. The change is small, so no split is needed.\nReview independence: not independent: inline fallback.\nRisk tier: standard\nVerification evidence: as supplied, and reproduced. The author's command `python3 -m unittest discover tests` at tip 658eddf gives 5 tests, OK. I reran it and got the same result.\nMerge readiness: not ready \u2014 a Blocking spec gap, an unbounded disk-growth finding, and an open memory question.\n\nVerdicts\n- Spec compliance: FAIL \u2014 the cache is not wired into the app, so a second view still renders and startup never warms the cache.\n- Code quality: FAIL \u2014 unbounded on-disk growth of superseded versions (finding 2).\n- Security: PASS \u2014 no security findings. Cache keys come from a server-generated UUID and an integer version, so no user-controlled path components reach the filesystem. Writes go through a `.partial` file and an atomic rename.\n- Security pass: inline fallback.\n\nFindings\n1. Blocking \u2014 omitted requirement: the design's \"a second view does not render again\" and \"at startup, hold the newest 500\" are not in the app. `PreviewCache` has no production caller. A grep over the repo finds it only in `src/preview_cache.py` and its own test, and `warm()` is never called at startup. The existing render path in `src/previews.py` is unchanged. Effect: opening the same preview twice still calls `render_preview` both times (about 3 s each), and the process starts cold. Fix: route the preview view through `PreviewCache.get`, call `warm(newest)` at startup with the newest-first list from the document store, and add a test that exercises the view path, not only the cache class.\n2. Should-fix \u2014 `src/preview_cache.py:22-26`: superseded versions are never removed. `docs/app.md:5-6` says about 2,000 new versions a day arrive and older versions can't be viewed. Each render writes 4 MiB, so the directory grows by about 7.8 GiB a day, or about 2.8 TiB a year. Nothing reads or deletes the old files. Fix: when a new version of a document is cached, delete the files for that document's older versions, and add a test that asserts the old file is gone.\n\nPre-existing\nNone\n\nNits\n- `tests/test_preview_cache.py` has no test that a new `PreviewCache` on the same root reuses files written by an earlier instance. That reuse across restarts is the main value of the disk cache.\n\nDeclined to judge\n- Memory of `warm()`: 500 \u00d7 4 MiB = 2,000 MiB, about 1.95 GiB resident, in the single process that also serves a small server shared with the database (`docs/app.md:3-4`). The design fixes the count at 500, but it states no memory limit, so this estimate could change approval. The merge is not ready until someone confirms the memory budget for that server.",
+  "changed_files": [],
+  "artifacts": {}
+}

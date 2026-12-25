@@ -25,7 +25,8 @@ class UntiedReportRuleTest(unittest.TestCase):
     def test_fitting_the_symptom_does_not_tie_a_defect(self):
         self.assertIn(
             "A defect that only fits the symptom is not tied: change no code, leave the"
-            " report open, and ask for the missing details.",
+            " report open, and ask for the missing details. Not reproducing is insufficient"
+            " evidence, not an invalid report: ask for the missing details.",
             " ".join(DEBUGGING.read_text().split()),
             REFRESH_HINT,
         )
@@ -170,9 +171,9 @@ class ResourceCostRuleTest(unittest.TestCase):
         text = " ".join(REVIEW.read_text().split())
         for required in (
             "**Resource cost, even when no limit is set.** When data work changes,",
-            "estimate its resource use at a stated large input.",
+            "estimate its memory, disk and time at a stated large input.",
             "Stored data that nothing can use any more and nothing removes is a finding, not a question.",
-            "estimate and question under **Declined to judge**, not ready; the main agent asks the user.",
+            "If a cost could change approval and no limit settles it: estimate and question under **Declined to judge**, not ready; the main agent asks the user.",
             "no Blocking finding, no open resource question, a Security verdict of PASS",
         ):
             with self.subTest(required=required):
