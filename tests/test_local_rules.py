@@ -143,5 +143,16 @@ class SubagentLifecycleRuleTest(unittest.TestCase):
         )
 
 
+class RoundCapRuleTest(unittest.TestCase):
+    def test_report_format_has_a_line_for_a_stuck_review(self):
+        template = REVIEW.read_text().split("## Report format")[1].split("```")[1]
+        self.assertIn(
+            "Approach: <only if a finding is still open after three rounds: reassess the approach"
+            " with the author before another round — why the fixes keep failing>",
+            template,
+            REFRESH_HINT,
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

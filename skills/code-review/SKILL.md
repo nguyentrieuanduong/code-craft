@@ -141,6 +141,7 @@ Review independence: <isolated subagent | not independent: inline fallback>
 Risk tier: <standard | high — human review required>
 Verification evidence: <as supplied | none supplied>
 Merge readiness: <not ready — <reason> | ready>
+Approach: <only if a finding is still open after three rounds: reassess the approach with the author before another round — why the fixes keep failing>
 
 Verdicts
 - Spec compliance: <PASS | FAIL> — <one line>
