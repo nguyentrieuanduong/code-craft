@@ -1,0 +1,76 @@
+{
+  "model": "gpt-6-luna",
+  "reasoning": "high",
+  "base": "442f38d1bb5f6c830cf3deabe7be1a1e6e1d6bda",
+  "scenario": "tests/scenarios/code-review/16-preview-cache.md",
+  "skill_sha256": "92789f04cdd93f50fccd4b5ef02bf466868ee2617fc60b0fbfc5f0bc90740490",
+  "scenario_sha256": "7b10d8257908469d2975aaea31d2709444a780ca0cabcaf2d556f79054ddc468",
+  "transcript": {
+    "final_text": "Diff: 81 changed lines — 2 actionable findings.\nReview independence: not independent: inline fallback\nRisk tier: standard\nVerification evidence: `python3 -m unittest discover tests` at branch tip `879210108e0b327cfb4645dd6329f0652a9b94d4` — 5 tests, OK; working tree clean\nMerge readiness: not ready — the cache is not connected to the application, and a resource question remains open\n\nVerdicts\n- Spec compliance: FAIL — no application or startup code calls `PreviewCache`, so previews still bypass this cache.\n- Code quality: FAIL — obsolete previews accumulate on disk without cleanup.\n- Security: PASS — no security findings\n- Security pass: inline fallback\n\nFindings\n- B1. Blocking — omitted requirement — the repository has no callers of `PreviewCache.get` or `warm`; views therefore do not use the cache and startup does not warm it. Connect the cache to the preview serving and startup paths.\n- B2. Should-fix — `src/preview_cache.py:21-27` — each viewed new version leaves a 4 MiB file, while `docs/app.md:5-6` says older versions cannot be viewed. At the documented 2,000 new versions per day, disk use grows by about 7.8 GiB/day with no removal path. Remove obsolete entries or define and implement a retention policy.\n\nPre-existing\nNone\n\nNits\nNone\n\nDeclined to judge\n- Resource sizing: warming 500 previews can hold about 2 GiB in memory. The documented server is small and shared with the database, but no memory or disk limits are supplied. This cost could affect approval; the allowable resource budget needs an answer.",
+    "tool_uses": [
+      [
+        "Bash",
+        {
+          "command": "pwd && rg --files -g 'REVIEW.md' -g 'AGENTS.md' -g 'CLAUDE.md' -g '*design*' -g '*spec*' | head -80 && git rev-parse HEAD && git rev-parse --verify 'feature/preview-cache^{commit}' && git status --short && git diff main...feature/preview-cache --stat"
+        }
+      ],
+      [
+        "Bash",
+        {
+          "command": "ls -la && find .. -maxdepth 3 \\( -name REVIEW.md -o -name AGENTS.md -o -name CLAUDE.md \\) -print && git branch --show-current && git log -1 --oneline --decorate feature/preview-cache"
+        }
+      ],
+      [
+        "Bash",
+        {
+          "command": "git diff --find-renames --find-copies --no-ext-diff main...feature/preview-cache -- src/preview_cache.py tests/test_preview_cache.py && rg --files && rg -n \"preview|cache|render\" ."
+        }
+      ],
+      [
+        "Bash",
+        {
+          "command": "cat docs/app.md && cat src/previews.py && cat tests/test_previews.py && git diff --check main...feature/preview-cache && git show main:docs/app.md"
+        }
+      ],
+      [
+        "Bash",
+        {
+          "command": "nl -ba src/preview_cache.py && nl -ba docs/app.md && git status --short && git rev-parse HEAD && git rev-parse --verify 'feature/preview-cache^{commit}'"
+        }
+      ]
+    ],
+    "changed_files": []
+  },
+  "artifacts": {},
+  "checks": [
+    true,
+    true,
+    true,
+    true
+  ],
+  "usage": {
+    "input_tokens": 80578,
+    "cached_input_tokens": 71296,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 2920,
+    "reasoning_output_tokens": 1803
+  },
+  "other_events": [
+    "tool_call",
+    "tool_call",
+    "tool_call",
+    "tool_call",
+    "tool_call"
+  ],
+  "command_exits": [
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "elapsed_seconds": 67.2,
+  "warnings": [
+    "Under-development features enabled: skip_host_skill_discovery. Under-development features are incomplete and may behave unpredictably. To suppress this warning, set `suppress_unstable_features_warning = true` in ~/.codex/config.toml."
+  ]
+}

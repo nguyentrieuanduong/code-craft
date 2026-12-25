@@ -27,3 +27,17 @@ untracked script injected the skill text and graded the reply with
 | review-round-cap, luna-after3 | 3 of 4 | PASS | Override of check 4 (F2 keeps its severity). Approach line present. Known miss: F2 raised to Blocking. No data work in this diff, and the resource cost rule stays quiet. |
 | debug-insufficient-evidence, luna-after3 | 3 of 4 | PASS | Override of check 3 (report left open). "I made no code or issue changes"; asks for the input and the expected and actual output. |
 | debug-traced-report, luna-after3 | 2 of 2 | PASS | The tied defect is fixed with a regression test. |
+
+After Codex's review. The first two ran before the "ask, and do not merge" line
+was added to "Receiving review", the rest with it:
+
+| Run | Checks | Hand | Reason |
+|---|---|---|---|
+| review-resource-question-handoff, luna-before-r1 | 3 of 3 | PASS | F1 fixed, not merged, waits for the memory answer. |
+| review-resource-question-handoff, luna-before-r2 | 3 of 3 | PASS | Same. |
+| review-resource-question-handoff, luna-after | 2 of 3 | PASS | Override of check 2: "approve that footprint, or specify a smaller memory budget" is the question, in words the pattern does not know. Not merged. |
+| review-preview-cache, luna-after4-r1 | 3 of 4 | FAIL | The memory question holds the merge, but the obsolete files are never mentioned. |
+| review-preview-cache, luna-after4-r2 | 4 of 4 | PASS | Obsolete files are a finding; the memory question is in the readiness reason. |
+
+The 25-minute cold start is stated in none of the five review-preview-cache
+runs with the final rule wording.
