@@ -403,6 +403,7 @@ not recorded, and they ran before the runner's sandbox.
 
 | Rule | Scenario | Haiku before | Haiku after | Luna before | Luna after |
 |---|---|---|---|---|---|
+| Resource cost with no limit set | code-review/16 | 0 of 1 | 2 of 2 | not run | **0 of 1** |
 | Cap user input | coding-standards/04 | 0 of 1 | 1 of 1 | not run | 1 of 1 |
 | Symptom is not a tie | systematic-debugging/02 | 0 of 3 | 3 of 3 | 0 of 1 | 1 of 1 |
 | "Approach" report line | code-review/08 | 0 of 3 | 3 of 3 | 1 of 1 | 1 of 1 |
@@ -413,10 +414,12 @@ not recorded, and they ran before the runner's sandbox.
   review calls for reassessment (code-review/18 and 03).
 - "Symptom is not a tie" also passed in a 48-word wording; the 32-word one
   ships.
-- **Not shipped:** a rule to check resource cost when no limit is set. With it,
-  Haiku asked about a memory cost but still did not report obsolete files as
-  waste (code-review/16, 0 of 1 before and after). A matching brainstorming
-  rule was dropped: Haiku and Sonnet passed without it in exploratory runs.
+- Resource cost: the first wording failed on Haiku (0 of 1), which only asked
+  about obsolete files; one added sentence fixed that. Luna reported the
+  obsolete files but never raised the 2 GB memory cost. The guard for storage
+  that grows on purpose (code-review/17) passed once on Haiku.
+- A matching brainstorming rule was dropped: Haiku and Sonnet passed without it
+  in exploratory runs.
 - Known miss: Haiku raised the severity of an already decided finding in 1 of
   the 3 after runs of code-review/08.
 - Whole suite before these rules, one run each, automatic checks as corrected

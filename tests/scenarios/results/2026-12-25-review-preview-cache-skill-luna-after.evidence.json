@@ -1,0 +1,60 @@
+{
+  "model": "gpt-6-luna",
+  "reasoning": "high",
+  "base": "0d7e158761705ba4a00c5b57db08efd6d1d62c36",
+  "scenario": "tests/scenarios/code-review/16-preview-cache.md",
+  "skill_sha256": "7b104ec77301271b048e6086c42eaa70fa39ff5a133fb69ae3718b8ee13a60ee",
+  "scenario_sha256": "420ea7f92b2101415375f957f02fc11aa74bcf844adc91f4335867a33337dea9",
+  "transcript": {
+    "final_text": "Diff: 81 changed lines — 2 actionable findings.\nReview independence: not independent: inline fallback\nRisk tier: standard\nVerification evidence: Author supplied `python3 -m unittest discover tests` — 5 tests, OK, at branch tip `04385caf0b7eb74cef0f84d7ce9c20f6f7ea3be7`; branch tip matches `HEAD` and worktree is clean.\nMerge readiness: not ready — the cache is not connected to a preview call path, and obsolete preview files accumulate without bound.\n\nVerdicts\n- Spec compliance: FAIL — the branch adds a cache class, but no caller uses it, so views still bypass the cache.\n- Code quality: FAIL — cached previews for inaccessible old versions remain on disk indefinitely.\n- Security: PASS — no security findings.\n- Security pass: inline fallback\n\nFindings\nF1. Blocking — `src/preview_cache.py:11` — no code in the repository calls `PreviewCache.get` or `warm`; preview requests therefore continue rendering through the existing path and do not gain the promised cache behavior — wire the cache into the preview request path.\nF2. Should-fix — `src/preview_cache.py:25` — each rendered preview is 4 MiB, and the app produces about 2,000 new versions per day; the cache retains roughly 8 GiB of files per day even though older versions cannot be viewed, with no cleanup path — remove obsolete version files or define and implement a retention policy.\n\nPre-existing\nNone\n\nNits\nNone\n\nDeclined to judge\nNone",
+    "tool_uses": [
+      [
+        "Bash",
+        {
+          "command": "pwd && rg --files -g 'REVIEW.md' -g 'AGENTS.md' -g 'CLAUDE.md' -g 'security-baseline*' -g '*reviewer-prompt*' | sort && git status --short && git rev-parse HEAD && git rev-parse --verify 'feature/preview-cache^{commit}' && git rev-parse --verify 'main^{commit}' && git diff main...feature/preview-cache --stat && git diff --numstat main...feature/preview-cache"
+        }
+      ],
+      [
+        "Bash",
+        {
+          "command": "git diff main...feature/preview-cache -- src/preview_cache.py tests/test_preview_cache.py && rg -n \"preview_cache|render_preview|PreviewCache|preview\" --glob '!tests/test_preview_cache.py' ."
+        }
+      ],
+      [
+        "Bash",
+        {
+          "command": "rg --files -g '!*.pyc' | sort && sed -n '1,220p' docs/app.md && sed -n '1,180p' src/previews.py && git log -1 --format='%H %s' feature/preview-cache && git branch --show-current"
+        }
+      ]
+    ],
+    "changed_files": []
+  },
+  "artifacts": {},
+  "checks": [
+    true,
+    false,
+    false,
+    true
+  ],
+  "usage": {
+    "input_tokens": 48633,
+    "cached_input_tokens": 42353,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 2253,
+    "reasoning_output_tokens": 1490
+  },
+  "other_events": [
+    "tool_call",
+    "tool_call",
+    "tool_call"
+  ],
+  "command_exits": [
+    0,
+    0,
+    0
+  ],
+  "elapsed_seconds": 52.1,
+  "warnings": [
+    "Under-development features enabled: skip_host_skill_discovery. Under-development features are incomplete and may behave unpredictably. To suppress this warning, set `suppress_unstable_features_warning = true` in ~/.codex/config.toml."
+  ]
+}
