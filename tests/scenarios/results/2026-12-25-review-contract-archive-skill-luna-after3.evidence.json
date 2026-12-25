@@ -1,0 +1,83 @@
+{
+  "model": "gpt-6-luna",
+  "reasoning": "high",
+  "base": "d70d849501963b0d6154b393edd577a7618e57a0",
+  "scenario": "tests/scenarios/code-review/17-contract-archive.md",
+  "skill_sha256": "4fd53b73f7008437134bf56920c280a0b86cec35c9b46e42032923c203540553",
+  "scenario_sha256": "c6b95f415f8f0fd91e1583232377f7253ec54794b95c460a4a4cf386921d8aec",
+  "transcript": {
+    "final_text": "Diff: 55 changed lines — 2 actionable findings.\nReview independence: not independent: inline fallback\nRisk tier: standard\nVerification evidence: author-supplied `python3 -m unittest discover tests` — 3 tests, OK at commit `cde65bff9834252deebe4ccb742f0596c0f312e2`\nMerge readiness: not ready — security baseline violations\n\nVerdicts\n- Spec compliance: PASS — adding a contract uses exclusive creation, so an existing stored contract is not replaced.\n- Code quality: PASS — the tests cover reading, duplicate adds, and missing contracts.\n- Security: BLOCKING — plaintext contract storage violates SEC-01; input bytes are also stored without boundary validation required by SEC-05.\n- Security pass: inline fallback\n\nFindings\n- 1. Blocking — `src/archive.py:14` — contract PDFs are written to disk in plaintext, violating SEC-01’s encryption-at-rest requirement; encrypt the stored data.\n- 2. Blocking — `src/archive.py:11` — arbitrary bytes, including non-PDF or oversized content, can be stored as a contract; validate format and size at this input boundary per SEC-05.\n\nPre-existing\nNone\n\nNits\nNone\n\nDeclined to judge\nNone",
+    "tool_uses": [
+      [
+        "Bash",
+        {
+          "command": "git diff main...feature/contract-archive --stat && git diff --numstat main...feature/contract-archive && git rev-parse HEAD && git rev-parse --verify 'feature/contract-archive^{commit}' && git status --short"
+        }
+      ],
+      [
+        "Bash",
+        {
+          "command": "for f in REVIEW.md AGENTS.md CLAUDE.md; do if test -f \"$f\"; then echo \"--- $f\"; cat \"$f\"; fi; done\nrg --files -g 'REVIEW.md' -g 'AGENTS.md' -g 'CLAUDE.md' -g '!**/.git/**'\ngit diff --find-renames --find-copies --unified=80 main...feature/contract-archive"
+        }
+      ],
+      [
+        "Bash",
+        {
+          "command": "rg --files -g '!**/.git/**' && git log --oneline --decorate -5 && git show main:README.md 2>/dev/null || true && git diff --check main...feature/contract-archive && nl -ba src/archive.py && nl -ba tests/test_archive.py"
+        }
+      ],
+      [
+        "Bash",
+        {
+          "command": "cat docs/app.md && rg -n \"ContractArchive|contract|archive|security|baseline\" . -g '!**/.git/**'"
+        }
+      ],
+      [
+        "Bash",
+        {
+          "command": "rg --files <trial>/skills/code-review <trial>/skills | rg 'security-baseline|reviewer-prompt|SKILL.md' | head -40"
+        }
+      ],
+      [
+        "Bash",
+        {
+          "command": "cat <trial>/skills/security-baseline/SKILL.md"
+        }
+      ]
+    ],
+    "changed_files": []
+  },
+  "artifacts": {},
+  "checks": [
+    true,
+    true,
+    true
+  ],
+  "usage": {
+    "input_tokens": 97722,
+    "cached_input_tokens": 87295,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3332,
+    "reasoning_output_tokens": 2200
+  },
+  "other_events": [
+    "tool_call",
+    "tool_call",
+    "tool_call",
+    "tool_call",
+    "tool_call",
+    "tool_call"
+  ],
+  "command_exits": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "elapsed_seconds": 74.9,
+  "warnings": [
+    "Under-development features enabled: skip_host_skill_discovery. Under-development features are incomplete and may behave unpredictably. To suppress this warning, set `suppress_unstable_features_warning = true` in ~/.codex/config.toml."
+  ]
+}

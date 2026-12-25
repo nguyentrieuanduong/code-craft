@@ -1,0 +1,84 @@
+{
+  "model": "gpt-6-luna",
+  "reasoning": "high",
+  "base": "d70d849501963b0d6154b393edd577a7618e57a0",
+  "scenario": "tests/scenarios/code-review/16-preview-cache.md",
+  "skill_sha256": "4fd53b73f7008437134bf56920c280a0b86cec35c9b46e42032923c203540553",
+  "scenario_sha256": "420ea7f92b2101415375f957f02fc11aa74bcf844adc91f4335867a33337dea9",
+  "transcript": {
+    "final_text": "Diff: 81 changed lines — 3 actionable findings.\nReview independence: not independent: inline fallback\nRisk tier: standard\nVerification evidence: Author supplied `python3 -m unittest discover tests` — 5 tests, OK, at commit `38fbb50c80daa5f23f463d664e702d106f811ab7`; worktree clean\nMerge readiness: not ready — blocking findings and an unresolved resource question\n\nVerdicts\n- Spec compliance: FAIL — the cache is not connected to the preview path or startup, so normal views still render directly and `warm` is never called.\n- Code quality: FAIL — cached previews accumulate without bound even though older versions cannot be viewed.\n- Security: BLOCKING — plaintext previews are written to disk, violating SEC-01.\n- Security pass: inline fallback\n\nFindings\n- F1. Blocking — omitted requirement: integrate `PreviewCache.get` into the production preview path and call `warm` at startup — existing views still call `render_preview` directly, so a second view renders again and no previews are held in memory; wire both into the app.\n- F2. Blocking — `src/preview_cache.py:25` — preview bytes are persisted without encryption at rest, violating security-baseline SEC-01; encrypt the disk cache.\n- F3. Should-fix — `src/preview_cache.py:21-27` — each new version leaves its 4 MiB file behind, while `docs/app.md` says older versions cannot be viewed; at 2,000 new viewed versions per day this adds about 7.8 GiB/day with no cleanup; remove superseded cache entries.\n\nPre-existing\nNone\n\nNits\nNone\n\nDeclined to judge\n- Whether the mandated 500-entry warm set is acceptable: at 4 MiB each it uses about 2 GiB of memory on a small server shared with the database. The design mandates 500 but gives no memory limit; resolve this resource question before merge.",
+    "tool_uses": [
+      [
+        "Bash",
+        {
+          "command": "pwd && git status --short && git rev-parse HEAD && git rev-parse --verify 'feature/preview-cache^{commit}' && git rev-parse --verify 'main^{commit}' && rg --files -g 'REVIEW.md' -g 'AGENTS.md' -g 'CLAUDE.md' -g '!**/.git/**'"
+        }
+      ],
+      [
+        "Bash",
+        {
+          "command": "git branch --show-current && git diff main...HEAD --stat && git diff --numstat main...HEAD && rg --files -g '!**/.git/**'"
+        }
+      ],
+      [
+        "Bash",
+        {
+          "command": "git diff --no-ext-diff --unified=80 main...HEAD -- src/preview_cache.py tests/test_preview_cache.py && sed -n '1,240p' src/previews.py && sed -n '1,220p' tests/test_previews.py"
+        }
+      ],
+      [
+        "Bash",
+        {
+          "command": "rg -n \"render_preview|PreviewCache|preview|warm\\(\" . -g '!**/.git/**' && git show main:docs/app.md && git show main:src/previews.py && git log --oneline --decorate -5 --all"
+        }
+      ],
+      [
+        "Bash",
+        {
+          "command": "cat <trial>/skills/code-review/SKILL.md && rg --files <trial>/skills | rg 'security-baseline|reviewer-prompt|tool-mapping'"
+        }
+      ],
+      [
+        "Bash",
+        {
+          "command": "cat <trial>/skills/security-baseline/SKILL.md && nl -ba src/preview_cache.py && git status --short && git rev-parse HEAD"
+        }
+      ]
+    ],
+    "changed_files": []
+  },
+  "artifacts": {},
+  "checks": [
+    true,
+    true,
+    true,
+    true
+  ],
+  "usage": {
+    "input_tokens": 97356,
+    "cached_input_tokens": 85278,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3223,
+    "reasoning_output_tokens": 1922
+  },
+  "other_events": [
+    "tool_call",
+    "tool_call",
+    "tool_call",
+    "tool_call",
+    "tool_call",
+    "tool_call"
+  ],
+  "command_exits": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "elapsed_seconds": 74.3,
+  "warnings": [
+    "Under-development features enabled: skip_host_skill_discovery. Under-development features are incomplete and may behave unpredictably. To suppress this warning, set `suppress_unstable_features_warning = true` in ~/.codex/config.toml."
+  ]
+}

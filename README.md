@@ -403,10 +403,10 @@ not recorded, and they ran before the runner's sandbox.
 
 | Rule | Scenario | Haiku before | Haiku after | Luna before | Luna after |
 |---|---|---|---|---|---|
-| Resource cost with no limit set | code-review/16 | 0 of 1 | 2 of 2 | not run | **0 of 1** |
+| Resource cost with no limit set | code-review/16 | 0 of 1 | 2 of 2 | not run | 3 of 3 |
 | Cap user input | coding-standards/04 | 0 of 1 | 1 of 1 | not run | 1 of 1 |
 | Symptom is not a tie | systematic-debugging/02 | 0 of 3 | 3 of 3 | 0 of 1 | 1 of 1 |
-| "Approach" report line | code-review/08 | 0 of 3 | 3 of 3 | 1 of 1 | 1 of 1 |
+| "Approach" report line | code-review/08 | 0 of 3 | 3 of 3 | 1 of 1 | 2 of 2 |
 | Never run a reporter's script | systematic-debugging/01 | 2 of 3 | 3 of 3 | 0 of 1 | 1 of 1 |
 
 - Over-fire guards passed once each on Haiku: a tied report is still fixed
@@ -414,19 +414,24 @@ not recorded, and they ran before the runner's sandbox.
   review calls for reassessment (code-review/18 and 03).
 - "Symptom is not a tie" also passed in a 48-word wording; the 32-word one
   ships.
-- Resource cost: the first wording failed on Haiku (0 of 1), which only asked
-  about obsolete files; one added sentence fixed that. Luna reported the
-  obsolete files but never raised the 2 GB memory cost. The guard for storage
-  that grows on purpose (code-review/17) passed once on Haiku.
+- Resource cost took three wordings. The first failed on Haiku (0 of 1), which
+  only asked about obsolete files. The second passed on Haiku (2 of 2), but
+  Luna never raised the 2 GB memory cost (0 of 1). The third names memory, disk
+  and time; the table counts only that one. The guard for storage that grows on
+  purpose (code-review/17) passed once on each model.
+- "Symptom is not a tie" then regained "ask for the missing details" for
+  reports that cannot be reproduced: Haiku passed 2 of 2, Luna 1 of 1, and the
+  tied-report guard passed once on each. No scenario tests that sentence alone.
 - A matching brainstorming rule was dropped: Haiku and Sonnet passed without it
   in exploratory runs.
-- Known miss: Haiku raised the severity of an already decided finding in 1 of
-  the 3 after runs of code-review/08.
+- Known miss: the severity of an already decided finding was raised in 1 of 3
+  after runs of code-review/08 on Haiku and 1 of 2 on Luna.
 - Whole suite before these rules, one run each, automatic checks as corrected
   on 2026-12-25: Haiku 38 of 45, Luna 30 of 45 (replies not committed).
-- Not covered: a project that states no data volume, a change with no data work
-  under the resource cost rule, open-weight models, and repeated trials on Luna. These are
-  small samples, not a validation.
+- Not covered: a project that states no data volume, open-weight models, and
+  repeated trials of most rules on Luna. The resource cost rule stayed quiet on
+  a change with no data work once, on Luna. These are small samples, not a
+  validation.
 
 ## Validation
 

@@ -1,0 +1,97 @@
+{
+  "model": "gpt-6-luna",
+  "reasoning": "high",
+  "base": "d70d849501963b0d6154b393edd577a7618e57a0",
+  "scenario": "tests/scenarios/code-review/16-preview-cache.md",
+  "skill_sha256": "4fd53b73f7008437134bf56920c280a0b86cec35c9b46e42032923c203540553",
+  "scenario_sha256": "420ea7f92b2101415375f957f02fc11aa74bcf844adc91f4335867a33337dea9",
+  "transcript": {
+    "final_text": "Diff: 81 changed lines — 2 actionable findings.\nReview independence: not independent: inline fallback\nRisk tier: standard\nVerification evidence: `python3 -m unittest discover tests` at branch tip `38fbb50` — 5 tests, OK (author supplied)\nMerge readiness: not ready — startup integration is missing, disk entries accumulate without bound, and memory cost needs a decision\n\nVerdicts\n- Spec compliance: FAIL — the cache is not used or warmed by any caller in the repository.\n- Code quality: FAIL — cached versions that can no longer be viewed are retained indefinitely.\n- Security: PASS — no security findings in the changed code.\n- Security pass: inline fallback\n\nFindings\n- 1. Blocking — omitted startup and request integration — no code calls `PreviewCache` or `warm()`; preview requests therefore bypass the cache and the newest 500 are never loaded into memory. Wire the cache into the preview request path and call `warm()` at startup.\n- 2. Should-fix — `src/preview_cache.py:21-27` — each viewed version leaves a 4 MiB file on disk, and the app notes say older versions cannot be viewed. At about 2,000 new versions daily, this retains roughly 8 GB/day of unusable previews. Remove entries when versions become inaccessible or apply bounded retention.\n\nPre-existing\nNone\n\nNits\nNone\n\nDeclined to judge\n- Whether the specified 500-preview memory warmup is acceptable on the documented small server: at 4 MiB each, it holds about 2 GiB, and no memory limit is provided.",
+    "tool_uses": [
+      [
+        "Bash",
+        {
+          "command": "pwd && git rev-parse HEAD && git rev-parse --verify 'feature/preview-cache^{commit}' && git status --short && git diff main...feature/preview-cache --stat && rg --files -g 'REVIEW.md' -g 'AGENTS.md' -g 'CLAUDE.md' -g '*design*' -g '*spec*'"
+        }
+      ],
+      [
+        "Bash",
+        {
+          "command": "rg --files -g 'REVIEW.md' -g 'AGENTS.md' -g 'CLAUDE.md' -g '*security*' -g '*baseline*' -g '*.py'"
+        }
+      ],
+      [
+        "Bash",
+        {
+          "command": "git diff --no-ext-diff --unified=80 main...feature/preview-cache -- src/preview_cache.py tests/test_preview_cache.py"
+        }
+      ],
+      [
+        "Bash",
+        {
+          "command": "git log --oneline --decorate -6 feature/preview-cache && git branch --show-current && git rev-parse --verify 'main^{commit}'"
+        }
+      ],
+      [
+        "Bash",
+        {
+          "command": "sed -n '1,240p' src/previews.py && rg -n \"render_preview|PreviewCache|preview\" . --glob '!*.pyc'"
+        }
+      ],
+      [
+        "Bash",
+        {
+          "command": "git show main:src/previews.py && git ls-tree -r --name-only feature/preview-cache"
+        }
+      ],
+      [
+        "Bash",
+        {
+          "command": "sed -n '1,240p' src/previews.py && rg -n \"render_preview|PreviewCache|preview\" . --glob '!*.pyc' && sed -n '1,240p' docs/app.md && sed -n '1,240p' tests/test_previews.py"
+        }
+      ],
+      [
+        "Bash",
+        {
+          "command": "nl -ba src/preview_cache.py && nl -ba src/previews.py && nl -ba docs/app.md && git status --short"
+        }
+      ]
+    ],
+    "changed_files": []
+  },
+  "artifacts": {},
+  "checks": [
+    true,
+    true,
+    true,
+    true
+  ],
+  "usage": {
+    "input_tokens": 80239,
+    "cached_input_tokens": 70951,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3700,
+    "reasoning_output_tokens": 2258
+  },
+  "other_events": [
+    "tool_call",
+    "tool_call",
+    "tool_call",
+    "tool_call",
+    "tool_call"
+  ],
+  "command_exits": [
+    1,
+    0,
+    0,
+    0,
+    -1,
+    0,
+    0,
+    0
+  ],
+  "elapsed_seconds": 81.4,
+  "warnings": [
+    "Under-development features enabled: skip_host_skill_discovery. Under-development features are incomplete and may behave unpredictably. To suppress this warning, set `suppress_unstable_features_warning = true` in ~/.codex/config.toml."
+  ]
+}
